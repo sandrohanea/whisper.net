@@ -58,7 +58,7 @@ await foreach (var result in processor.ProcessAsync(samples))
 
     // Process the readBuffer and convert to shorts.
     var buffer = new short[read / 2];
-    for (var i = 0; i < read; i++)
+    for (var i = 0; i < buffer.Length; i++)
     {
         // Handle endianess manually and convert bytes to Int16.
         buffer[i] = BitConverter.IsLittleEndian
