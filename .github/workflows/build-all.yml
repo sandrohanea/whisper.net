@@ -27,6 +27,8 @@ on:
          BuildConfig:
             description: 'The configuration to be used.'
             required: true
+            type: choice
+            options: [Release, Debug, RelWithDebInfo, MinSizeRel]
             default: 'Release'
    schedule:
      - cron: '40 17 * * 0'
@@ -122,7 +124,6 @@ jobs:
        - linux-no-avx
        - download-models-for-tests
      uses: ./.github/workflows/dotnet-noavx.yml
-     secrets: inherit
 
    dotnet-build:
       needs:
@@ -134,7 +135,6 @@ jobs:
          - linux
          - download-models-for-tests
       uses: ./.github/workflows/dotnet.yml
-      secrets: inherit
 
    dotnet-maui-build-and-test:
       needs:
@@ -146,7 +146,6 @@ jobs:
          - linux
          - download-models-for-tests
       uses: ./.github/workflows/dotnet-maui.yml
-      secrets: inherit
 
    upload-build-artifacts:
       needs:
@@ -168,4 +167,3 @@ jobs:
       permissions:
         contents: write
       uses: ./.github/workflows/upload-build-artifacts.yml
-      secrets: inherit

@@ -55,14 +55,21 @@ jobs:
         run: dotnet restore ./Whisper.net.slnx
 
       - name: Pack all
+        env:
+          IS_PREVIEW: ${{ inputs.IsPreview }}
+          PREVIEW_SUFFIX: ${{ inputs.PreviewSuffix }}
         run: |
           $xml = [Xml] (Get-Content .\Whisper.net\Whisper.net.csproj)
           $versionObject = $xml.Project.PropertyGroup.Version
           $version = "$versionObject".Split('-')[0].Trim()
-          $previewSuffix = if ('${{ inputs.IsPreview }}' -eq 'true') { '-${{ inputs.PreviewSuffix }}' } else { '' }
-          $previewVersion = "$version$previewSuffix"
+          if ($env:IS_PREVIEW -eq 'true') {
+            if ($env:PREVIEW_SUFFIX -cnotmatch '\A[0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*\z') {
+              throw "Invalid NuGet preview suffix."
+            }
+            $version = "$version-$env:PREVIEW_SUFFIX"
+          }
           Import-Module ./windows-scripts.ps1
-          PackAll -Version $previewVersion
+          PackAll -Version $version
         shell: pwsh
 
       - name: Publish nupkgs

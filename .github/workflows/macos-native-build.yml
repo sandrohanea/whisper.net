@@ -20,11 +20,16 @@ jobs:
       - uses: actions/checkout@v6
         with:
           submodules: true
+          persist-credentials: false
+
+      - uses: ./.github/actions/build-config
+        with:
+          configuration: ${{ inputs.BuildConfig || 'Release' }}
 
       - name: Run macos build for x64
         run: |
-          make apple_x64 BUILD_TYPE=${{ inputs.BuildConfig }}
-          make apple_x64 ENGINE=parakeet BUILD_TYPE=${{ inputs.BuildConfig }}
+          make apple_x64 BUILD_TYPE="$BUILD_CONFIG"
+          make apple_x64 ENGINE=parakeet BUILD_TYPE="$BUILD_CONFIG"
 
       - name: Upload Mac Intel Build Artifacts
         uses: actions/upload-artifact@v6
@@ -42,11 +47,16 @@ jobs:
       - uses: actions/checkout@v6
         with:
           submodules: true
+          persist-credentials: false
+
+      - uses: ./.github/actions/build-config
+        with:
+          configuration: ${{ inputs.BuildConfig || 'Release' }}
 
       - name: Run macos build for arm and Mac Catalyst
         run: |
-          make macos_arm64 maccatalyst_arm64 BUILD_TYPE=${{ inputs.BuildConfig }}
-          make macos_arm64 maccatalyst_arm64 ENGINE=parakeet BUILD_TYPE=${{ inputs.BuildConfig }}
+          make macos_arm64 maccatalyst_arm64 BUILD_TYPE="$BUILD_CONFIG"
+          make macos_arm64 maccatalyst_arm64 ENGINE=parakeet BUILD_TYPE="$BUILD_CONFIG"
 
       - name: Upload Mac Arm Build Artifacts
         uses: actions/upload-artifact@v6

@@ -20,6 +20,11 @@ jobs:
       - uses: actions/checkout@v6
         with:
           submodules: true
+          persist-credentials: false
+
+      - uses: ./.github/actions/build-config
+        with:
+          configuration: ${{ inputs.BuildConfig || 'Release' }}
 
       - name: Install aarch64-linux-gnu-gcc
         run: sudo apt-get update && sudo apt-get install -y gcc-aarch64-linux-gnu && sudo apt-get install -y g++-aarch64-linux-gnu
@@ -32,8 +37,8 @@ jobs:
 
       - name: Run wasm build
         run: |
-          make wasm BUILD_TYPE=${{ inputs.BuildConfig }}
-          make wasm ENGINE=parakeet BUILD_TYPE=${{ inputs.BuildConfig }}
+          make wasm BUILD_TYPE="$BUILD_CONFIG"
+          make wasm ENGINE=parakeet BUILD_TYPE="$BUILD_CONFIG"
 
       - name: Remove Emscripten
         run: rm -rf emsdk*

@@ -20,6 +20,11 @@ jobs:
       - uses: actions/checkout@v6
         with:
           submodules: true
+          persist-credentials: false
+
+      - uses: ./.github/actions/build-config
+        with:
+          configuration: ${{ inputs.BuildConfig || 'Release' }}
 
       - name: Add msbuild to PATH
         uses: microsoft/setup-msbuild@30375c66a4eea26614e0d39710365f22f8b0af57
@@ -73,8 +78,8 @@ jobs:
       - name: Run Build
         run: |
           Import-Module ./windows-scripts.ps1
-          BuildWindows -Arch "x64" -Configuration ${{ inputs.BuildConfig }} -Vulkan $true
-          BuildWindows -Arch "x64" -Configuration ${{ inputs.BuildConfig }} -Vulkan $true -Engine "Parakeet"
+          BuildWindows -Arch "x64" -Configuration $env:BUILD_CONFIG -Vulkan $true
+          BuildWindows -Arch "x64" -Configuration $env:BUILD_CONFIG -Vulkan $true -Engine "Parakeet"
         shell: pwsh
 
       - name: Upload Windows Vulkan Build Artifacts

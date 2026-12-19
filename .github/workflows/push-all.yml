@@ -8,6 +8,9 @@ permissions:
   id-token: write # required for GitHub OIDC
 on:
   workflow_call:
+    secrets:
+      NUGET_USER:
+        required: true
 
 jobs:
   push-nupkgs:
@@ -30,6 +33,15 @@ jobs:
           name: nupkgs
           path: nupkgs
 
+      - name: Validate release version before publishing
+        run: |
+          packages=(nupkgs/Whisper.net.[0-9]*.nupkg)
+          if [[ ${#packages[@]} != 1 || ! ${packages[0]} =~ ^nupkgs/Whisper\.net\.([0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z-]+(\.[0-9A-Za-z-]+)*)?)\.nupkg$ ]]; then
+            echo "::error::Expected one versioned Whisper.net package"
+            exit 1
+          fi
+          echo "RELEASE_VERSION=${BASH_REMATCH[1]}" >> "$GITHUB_ENV"
+
       - name: NuGet login (OIDC → temp API key)
         uses: NuGet/login@8d196754b4036150537f80ac539e15c2f1028841
         id: nuget-login
@@ -37,15 +49,15 @@ jobs:
           user: ${{ secrets.NUGET_USER }}
 
       - name: Push to nuget.org
+        env:
+          NUGET_API_KEY: ${{ steps.nuget-login.outputs.NUGET_API_KEY }}
         run: |
           # dotnet nuget push also uploads the matching .snupkg from the same directory.
-          dotnet nuget push ./nupkgs/*.nupkg --source https://api.nuget.org/v3/index.json --api-key ${{ steps.nuget-login.outputs.NUGET_API_KEY }}
+          dotnet nuget push ./nupkgs/*.nupkg --source https://api.nuget.org/v3/index.json --api-key "$NUGET_API_KEY"
 
-      - name: Get version from package
-        id: get-version
+      - name: Tag release
         run: |
-          version="$(ls -1 nupkgs/*.nupkg | head -n 1 | sed -E 's/.*\.([0-9]+\.[0-9]+\.[0-9]+(-[A-Za-z0-9]+)?)\.nupkg/\1/')"
           git config user.email "sandrohanea@users.noreply.github.com"
           git config user.name "Sandro Hanea (auto)"
-          git tag -a "$version" -m "Release version $version"
-          git push --tags
+          git tag -a "$RELEASE_VERSION" -m "Release version $RELEASE_VERSION"
+          git push origin "refs/tags/$RELEASE_VERSION"
