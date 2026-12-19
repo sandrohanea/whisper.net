@@ -35,11 +35,6 @@ jobs:
       - name: Restore dependencies
         run: dotnet restore ./Whisper.net.slnx
 
-      - name: Run Dependency Checker
-        run: |
-          dotnet run --project ./tools/WhisperNetDependencyChecker/WhisperNetDependencyChecker.csproj
-          dotnet run --project ./tools/WhisperNetDependencyChecker/WhisperNetDependencyChecker.csproj -- Cpu Parakeet
-
       # Initializes the CodeQL tools for scanning.
       - name: Initialize CodeQL
         uses: github/codeql-action/init@v4
@@ -47,8 +42,14 @@ jobs:
           languages: csharp
           build-mode: manual
 
+      # Keep compilation in processes started under CodeQL tracing.
       - name: Build
-        run: dotnet build ./Whisper.net.slnx --no-restore -warnaserror
+        run: dotnet build ./Whisper.net.slnx --no-restore --disable-build-servers -warnaserror
+
+      - name: Run Dependency Checker
+        run: |
+          dotnet run --no-build --project ./tools/WhisperNetDependencyChecker/WhisperNetDependencyChecker.csproj
+          dotnet run --no-build --project ./tools/WhisperNetDependencyChecker/WhisperNetDependencyChecker.csproj -- Cpu Parakeet
 
       - name: Test
         run: |
@@ -99,11 +100,6 @@ jobs:
       - name: Restore dependencies
         run: dotnet restore ./Whisper.net.slnx
 
-      - name: Run Dependency Checker
-        run: |
-          dotnet run --project ./tools/WhisperNetDependencyChecker/WhisperNetDependencyChecker.csproj
-          dotnet run --project ./tools/WhisperNetDependencyChecker/WhisperNetDependencyChecker.csproj -- Cpu Parakeet
-
       # Initializes the CodeQL tools for scanning.
       - name: Initialize CodeQL
         uses: github/codeql-action/init@v4
@@ -111,8 +107,14 @@ jobs:
           languages: csharp
           build-mode: manual
 
+      # Keep compilation in processes started under CodeQL tracing.
       - name: Build
-        run: dotnet build ./Whisper.net.slnx --no-restore -warnaserror
+        run: dotnet build ./Whisper.net.slnx --no-restore --disable-build-servers -warnaserror
+
+      - name: Run Dependency Checker
+        run: |
+          dotnet run --no-build --project ./tools/WhisperNetDependencyChecker/WhisperNetDependencyChecker.csproj
+          dotnet run --no-build --project ./tools/WhisperNetDependencyChecker/WhisperNetDependencyChecker.csproj -- Cpu Parakeet
 
       - name: Test
         run: |
