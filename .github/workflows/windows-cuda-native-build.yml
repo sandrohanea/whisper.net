@@ -36,13 +36,6 @@ jobs:
         with:
           configuration: ${{ inputs.BuildConfig || 'Release' }}
 
-      - name: Add msbuild to PATH
-        uses: microsoft/setup-msbuild@30375c66a4eea26614e0d39710365f22f8b0af57
-
-      - name: Install OpenCl with vcpkg
-        run: |
-          vcpkg --triplet=x64-windows install opencl
-
       - name: Install CUDA Toolkit
         uses: Jimver/cuda-toolkit@3d45d157f327c09c04b50ee6ccdea2d9d017ec76
         with:
@@ -50,11 +43,19 @@ jobs:
           use-github-cache: false
           log-file-suffix: "${{ matrix.cuda.artifact }}"
 
-      - name: Run Build
+      - name: Build Windows CUDA runtimes
+        env:
+          CMAKE_GENERATOR: Ninja Multi-Config
+          CMAKE_BUILD_PARALLEL_LEVEL: 3
         run: |
+          # Ninja schedules individual CUDA files in parallel and needs the MSVC environment.
+          $vsWhere = "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe"
+          $vsPath = & $vsWhere -latest -products * -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath
+          & "$vsPath\Common7\Tools\Launch-VsDevShell.ps1" -Arch amd64 -HostArch amd64 -SkipAutomaticLocation
+
           Import-Module ./windows-scripts.ps1
           BuildWindows -Arch "x64" -Cuda $true -Configuration $env:BUILD_CONFIG -CudaVersion "${{ matrix.cuda.major }}"
-          BuildWindows -Arch "x64" -Cuda $true -Configuration $env:BUILD_CONFIG -CudaVersion "${{ matrix.cuda.major }}" -Engine "Parakeet"
+          BuildWindows -Arch "x64" -Cuda $true -Configuration $env:BUILD_CONFIG -CudaVersion "${{ matrix.cuda.major }}" -Engine "Parakeet" -ReuseCudaBuild
         shell: pwsh
 
       - name: Remove CUDA installer

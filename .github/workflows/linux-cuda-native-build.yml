@@ -35,11 +35,6 @@ jobs:
         with:
           configuration: ${{ inputs.BuildConfig || 'Release' }}
 
-      - name: Install aarch64-linux-gnu-gcc
-        run: sudo apt-get update && sudo apt-get install -y gcc-aarch64-linux-gnu && sudo apt-get install -y g++-aarch64-linux-gnu
-
-      - name: Install gcc-arm-linux-gnueabihf
-        run: sudo apt-get update && sudo apt-get install -y gcc-arm-linux-gnueabihf && sudo apt-get install -y g++-arm-linux-gnueabihf
       - name: Free disk space
         run: |
           sudo rm -rf /usr/local/lib/android \
@@ -55,10 +50,12 @@ jobs:
           cuda: "${{ matrix.cuda.version }}"
           log-file-suffix: "${{ matrix.cuda.artifact }}"
 
-      - name: Run linux-cuda
+      - name: Build Linux CUDA runtimes
+        env:
+          CMAKE_BUILD_PARALLEL_LEVEL: 3
         run: |
           make ${{ matrix.cuda.target }} BUILD_TYPE="$BUILD_CONFIG"
-          make ${{ matrix.cuda.target }} ENGINE=parakeet BUILD_TYPE="$BUILD_CONFIG"
+          make ${{ matrix.cuda.target }} ENGINE=parakeet BUILD_TYPE="$BUILD_CONFIG" REUSE_CUDA_BUILD=1
 
       - name: Remove CUDA installer
         run: rm -rf cuda_installer-*
