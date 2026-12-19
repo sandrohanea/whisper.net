@@ -1,5 +1,5 @@
 // Licensed under the MIT license: https://opensource.org/licenses/MIT
-#if !NET8_0_OR_GREATER
+#if NETSTANDARD
 using System.Runtime.InteropServices;
 using Whisper.net.Native;
 

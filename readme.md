@@ -26,6 +26,10 @@ Or add a package reference in your `.csproj` file:
 
 `Whisper.net` is the main package that contains the core functionality but does not include any runtimes. `Whisper.net.AllRuntimes` includes all available Whisper and Parakeet runtimes, including CUDA 13 and CUDA 12 GPU builds.
 
+### Supported .NET versions
+
+Whisper.net targets .NET 10, .NET 11, and .NET Standard 2.0. The NuGet package also includes Android, iOS, Mac Catalyst, and tvOS builds for .NET 10 and .NET 11.
+
 ### Installing Specific Runtimes
 
 To install a specific runtime, you can install them individually and combine them as needed. For example, to install the CPU runtime, add the following package references:

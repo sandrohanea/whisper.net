@@ -16,7 +16,7 @@ Thanks for your interest in improving Whisper.net! This guide describes how the 
 
 ## Project scope and etiquette
 - Use GitHub issues to report bugs or request features. For security-sensitive reports, please follow the disclosure process described in [`SECURITY.md`](SECURITY.md).
-- Whisper.net targets modern .NET (currently .NET 8 and 9) with bindings to the [`whisper.cpp`](https://github.com/ggerganov/whisper.cpp) native library. Please keep contributions focused on these goals.
+- Whisper.net targets .NET 10, .NET 11, and .NET Standard 2.0 with bindings to the [`whisper.cpp`](https://github.com/ggerganov/whisper.cpp) native library. Please keep contributions focused on these goals.
 - Be respectful and collaborative. Discussions in issues and pull requests should stay on-topic and constructive.
 
 ## Repository layout
@@ -36,7 +36,7 @@ The minimum toolchain varies depending on what you plan to build:
 
 | Component | Requirement |
 |-----------|-------------|
-| .NET SDK | .NET 8 SDK or newer (the library multi-targets `netstandard2.0`, `net8.0`, and `net9.0`). |
+| .NET SDK | Install the .NET 11 SDK to build the solution and the .NET 10 runtime to run the tools and tests. |
 | IDE/editor | Visual Studio 2026, Visual Studio Code, Rider, or any editor that honours `.editorconfig`. |
 | Native build tools | CMake ≥ 3.10 and a compiler toolchain for your target platform when building runtimes from source (see [`Makefile`](Makefile) for platform-specific switches). |
 | Optional | Android/iOS tooling if you are working on MAUI or mobile runtimes. |
@@ -69,12 +69,12 @@ Preview artifacts are only suitable for managed-only development. The `Makefile`
 Restore and build from the solution root:
 
 ```bash
-dotnet restore
-# Build everything without Maui-specific targets
+dotnet restore Whisper.net.slnx
+# Build everything without MAUI-specific targets
 dotnet build Whisper.net.slnx -c Release
 ```
 
-To include the MAUI targets, pass `-p:USE_WHISPER_MAUI=true` to `dotnet build` or work directly with `Whisper.net.Tests.Maui.slnx`.
+To include the .NET 10 and 11 mobile targets, install the [mobile workloads](tests/README.md) and pass `-p:USE_WHISPER_MAUI=true` to `dotnet build`.
 
 ## Running tests
 Run the cross-platform unit tests after updating any code:
@@ -84,13 +84,12 @@ Run the cross-platform unit tests after updating any code:
 dotnet test tests/Whisper.net.Tests/Whisper.net.Tests.csproj
 ```
 
-The tests target .NET 8, .NET 9, and .NET Framework on Windows. When running on hardware without AVX instructions, set `-p:USE_WHISPER_NOAVX_TESTS=true` so the test project consumes the No-AVX runtime targets.
+The tests run on .NET 10 and .NET 11. Windows also runs them on .NET Framework 4.8 to cover the .NET Standard 2.0 build. When running on hardware without AVX instructions, set `-p:USE_WHISPER_NOAVX_TESTS=true` so the test project consumes the No-AVX runtime targets.
 
-MAUI integration tests can be executed from compatible environments (Android/iOS toolchains installed):
+Build the .NET 11 MAUI test app with the Android or iOS toolchain, then run it with [XHarness](tests/README.md). For Android, run the following command.
 
 ```bash
-# Example: run Android tests
-USE_WHISPER_MAUI_TESTS=true dotnet test tests/Whisper.net.Tests.Maui/Whisper.net.Tests.Maui.csproj -f net9.0-android
+USE_WHISPER_MAUI=true USE_WHISPER_MAUI_TESTS=true dotnet build tests/Whisper.net.Tests.Maui/Whisper.net.Tests.Maui.csproj -f net11.0-android
 ```
 
 Please ensure new features include automated tests whenever possible, and update `tests/TestData` cautiously because assets are shared between projects.

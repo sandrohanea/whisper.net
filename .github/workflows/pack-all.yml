@@ -28,8 +28,8 @@ jobs:
         uses: actions/setup-dotnet@v5
         with:
           dotnet-version: |
-            9.0.x
             10.0.x
+            11.0.x
 
       - name: Download Artifacts
         id: download-artifact
@@ -42,17 +42,20 @@ jobs:
         uses: actions/setup-java@v5
         with:
           distribution: "microsoft"
-          java-version: "11"
+          java-version: "21"
 
       - name: Install .NET Workloads
-        run: |
-          dotnet workload install android --ignore-failed-sources
-          dotnet workload install ios --ignore-failed-sources
-          dotnet workload install tvos --ignore-failed-sources
-          dotnet workload install maccatalyst --ignore-failed-sources
+        run: dotnet workload install android ios tvos maccatalyst
 
       - name: Restore dependencies
         run: dotnet restore ./Whisper.net.slnx
+
+      - name: Install Android SDK dependencies
+        run: |
+          foreach ($framework in 'net10.0-android', 'net11.0-android') {
+            dotnet build ./Whisper.net/Whisper.net.csproj -t:InstallAndroidDependencies -f $framework -p:AcceptAndroidSdkLicenses=true
+            if ($LASTEXITCODE -ne 0) { throw "Android SDK installation failed for $framework." }
+          }
 
       - name: Pack all
         run: |

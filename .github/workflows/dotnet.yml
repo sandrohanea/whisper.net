@@ -22,9 +22,8 @@ jobs:
         uses: actions/setup-dotnet@v5
         with:
           dotnet-version: |
-            8.0.x
-            9.0.x
             10.0.x
+            11.0.x
 
       - name: Download Artifacts
         id: download-artifact
@@ -54,7 +53,7 @@ jobs:
       - name: Test
         run: |
           export WHISPER_TEST_MODEL_PATH="$(cd ./runtimes && pwd)"
-          dotnet test ./Whisper.net.slnx --no-build  --logger "trx" --framework net10.0
+          dotnet test ./Whisper.net.slnx --no-build --logger "trx"
 
       - name: Test Reporter
         uses: dorny/test-reporter@a43b3a5f7366b97d083190328d2c652e1a8b6aa2
@@ -87,9 +86,8 @@ jobs:
         uses: actions/setup-dotnet@v5
         with:
           dotnet-version: |
-            8.0.x
-            9.0.x
             10.0.x
+            11.0.x
 
       - name: Download Artifacts
         id: download-artifact
@@ -154,9 +152,8 @@ jobs:
         uses: actions/setup-dotnet@v5
         with:
           dotnet-version: |
-            8.0.x
-            9.0.x
             10.0.x
+            11.0.x
 
       - name: Download Artifacts
         id: download-artifact

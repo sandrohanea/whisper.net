@@ -112,7 +112,7 @@ public sealed class WhisperVadFactory : IDisposable
     /// <exception cref="ObjectDisposedException">Throws if the factory was already disposed.</exception>
     public WhisperVadProcessorBuilder CreateBuilder()
     {
-#if NET8_0_OR_GREATER
+#if !NETSTANDARD
         ObjectDisposedException.ThrowIf(wasDisposed, this);
 #else
         if (wasDisposed)

@@ -13,7 +13,7 @@ internal static class CudaHelper
         WhisperLogger.Log(WhisperLogLevel.Debug, $"Checking for CUDA availability for runtime {runtime}.");
         var expectedMajor = GetCudaMajorVersion(runtime);
         var cudaDevices = 0;
-#if NET8_0_OR_GREATER
+#if !NETSTANDARD
         foreach (var libraryName in GetCudaLibraryNames(runtime))
         {
             INativeCuda? nativeCuda = null;
@@ -73,7 +73,7 @@ internal static class CudaHelper
         return false;
     }
 
-#if !NET8_0_OR_GREATER
+#if NETSTANDARD
     private static IEnumerable<Func<INativeCuda>> GetNativeCudaFactories(RuntimeLibrary runtime)
     {
         if (RuntimeInformation.IsOSPlatform(OSPlatform.Windows))
@@ -102,7 +102,7 @@ internal static class CudaHelper
     }
 #endif
 
-#if NET8_0_OR_GREATER
+#if !NETSTANDARD
     private static IEnumerable<string> GetCudaLibraryNames(RuntimeLibrary runtime)
     {
         if (RuntimeInformation.IsOSPlatform(OSPlatform.Windows))
