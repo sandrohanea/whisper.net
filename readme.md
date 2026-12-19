@@ -176,11 +176,13 @@ Contains the native whisper.cpp library with Vulkan support enabled.
 #### Pre-requisites
 
 - Everything from Whisper.net.Runtime pre-requisites
-- [Vulkan Toolkit (>= 1.4.321.1)](https://vulkan.lunarg.com/sdk/home)]
+- A Vulkan-capable GPU and driver. On Linux, install the Vulkan loader (`libvulkan1` on Ubuntu).
+- The Linux ARM64 build requires glibc 2.38 or newer and a version of libstdc++ that provides `GLIBCXX_3.4.32` (available on Ubuntu 24.04).
 
 #### Supported Platforms
 
 - Windows x64
+- Linux x64, ARM64
 
 ### Parakeet runtimes
 
@@ -220,7 +222,7 @@ The following order of priority will be used by default:
 
 1. `Whisper.net.Runtime.Cuda` (NVidia devices with CUDA 13 drivers installed)
 2. `Whisper.net.Runtime.Cuda12` (NVidia devices with CUDA 12 drivers installed)
-3. `Whisper.net.Runtime.Vulkan` (Windows x64 with Vulkan installed)
+3. `Whisper.net.Runtime.Vulkan` (Windows x64, Linux x64 and ARM64 with Vulkan installed)
 4. `Whisper.net.Runtime.CoreML` (Apple devices)
 5. `Whisper.net.Runtime.OpenVino` (Intel devices)
 6. `Whisper.net.Runtime` (CPU inference)
