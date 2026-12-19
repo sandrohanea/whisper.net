@@ -42,7 +42,8 @@ jobs:
           retention-days: 7
 
   arm-native-build:
-    runs-on: windows-2025-vs2026
+    # The preinstalled Clang 20 is compatible with the VS 2022 ARM64 toolset.
+    runs-on: windows-2022
 
     steps:
       - uses: actions/checkout@v6
