@@ -20,11 +20,16 @@ jobs:
       - uses: actions/checkout@v6
         with:
           submodules: true
+          persist-credentials: false
+
+      - uses: ./.github/actions/build-config
+        with:
+          configuration: ${{ inputs.BuildConfig || 'Release' }}
 
       - name: Run iOS build
         run: |
-          make ios ios_simulator_arm64 tvos tvos_simulator_arm64 BUILD_TYPE=${{ inputs.BuildConfig }}
-          make ios ios_simulator_arm64 tvos tvos_simulator_arm64 ENGINE=parakeet BUILD_TYPE=${{ inputs.BuildConfig }}
+          make ios ios_simulator_arm64 tvos tvos_simulator_arm64 BUILD_TYPE="$BUILD_CONFIG"
+          make ios ios_simulator_arm64 tvos tvos_simulator_arm64 ENGINE=parakeet BUILD_TYPE="$BUILD_CONFIG"
 
       - name: Upload iOS Build Artifacts
         uses: actions/upload-artifact@v6

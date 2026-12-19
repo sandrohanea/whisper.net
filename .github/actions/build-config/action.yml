@@ -1,0 +1,22 @@
+name: Validate native build configuration
+description: Check the configuration before passing it to Make or PowerShell.
+inputs:
+  configuration:
+    description: CMake build configuration
+    required: true
+runs:
+  using: composite
+  steps:
+    - shell: bash
+      env:
+        CONFIGURATION: ${{ inputs.configuration }}
+      run: |
+        case "$CONFIGURATION" in
+          Debug|Release|RelWithDebInfo|MinSizeRel)
+            printf 'BUILD_CONFIG=%s\n' "$CONFIGURATION" >> "$GITHUB_ENV"
+            ;;
+          *)
+            echo "::error::Unsupported native build configuration"
+            exit 1
+            ;;
+        esac

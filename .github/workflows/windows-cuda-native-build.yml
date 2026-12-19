@@ -30,6 +30,11 @@ jobs:
 
         with:
           submodules: true
+          persist-credentials: false
+
+      - uses: ./.github/actions/build-config
+        with:
+          configuration: ${{ inputs.BuildConfig || 'Release' }}
 
       - name: Add msbuild to PATH
         uses: microsoft/setup-msbuild@30375c66a4eea26614e0d39710365f22f8b0af57
@@ -48,8 +53,8 @@ jobs:
       - name: Run Build
         run: |
           Import-Module ./windows-scripts.ps1
-          BuildWindows -Arch "x64" -Cuda $true -Configuration ${{ inputs.BuildConfig }} -CudaVersion "${{ matrix.cuda.major }}"
-          BuildWindows -Arch "x64" -Cuda $true -Configuration ${{ inputs.BuildConfig }} -CudaVersion "${{ matrix.cuda.major }}" -Engine "Parakeet"
+          BuildWindows -Arch "x64" -Cuda $true -Configuration $env:BUILD_CONFIG -CudaVersion "${{ matrix.cuda.major }}"
+          BuildWindows -Arch "x64" -Cuda $true -Configuration $env:BUILD_CONFIG -CudaVersion "${{ matrix.cuda.major }}" -Engine "Parakeet"
         shell: pwsh
 
       - name: Remove CUDA installer

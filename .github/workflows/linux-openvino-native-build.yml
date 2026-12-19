@@ -20,6 +20,11 @@ jobs:
       - uses: actions/checkout@v6
         with:
           submodules: true
+          persist-credentials: false
+
+      - uses: ./.github/actions/build-config
+        with:
+          configuration: ${{ inputs.BuildConfig || 'Release' }}
 
       - name: Install aarch64-linux-gnu-gcc
         run: sudo apt-get update && sudo apt-get install -y gcc-aarch64-linux-gnu && sudo apt-get install -y g++-aarch64-linux-gnu
@@ -33,7 +38,7 @@ jobs:
           mkdir openvino
           tar -xvf openvino.tgz -C openvino
           source openvino/l_openvino_toolkit_ubuntu20_2024.4.0.16579.c3152d32c9c_x86_64/setupvars.sh
-          make linux_x64_openvino BUILD_TYPE=${{ inputs.BuildConfig }}
+          make linux_x64_openvino BUILD_TYPE="$BUILD_CONFIG"
 
       - name: Upload Linux OpenVino Build Artifacts
         uses: actions/upload-artifact@v6
