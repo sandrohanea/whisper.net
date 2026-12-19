@@ -40,7 +40,8 @@ function BuildWindows() {
         [Parameter(Mandatory = $false)] [string]$CudaVersion = "13",
         [Parameter(Mandatory = $false)]
         [ValidateSet("Whisper", "Parakeet")]
-        [string]$Engine = "Whisper"
+        [string]$Engine = "Whisper",
+        [switch]$ReuseCudaBuild
     )
 
     # Ensure the build directory exists
@@ -49,7 +50,7 @@ function BuildWindows() {
     }
 
     $engineName = $Engine.ToLowerInvariant()
-    Write-Host "Building $Engine Windows binaries for $Arch (using Clang + Ninja) with cuda: $Cuda"
+    Write-Host "Building $Engine Windows binaries for $Arch with cuda: $Cuda"
 
     $buildDirectory = "build/win-$Arch"
     $options = @(
@@ -62,10 +63,14 @@ function BuildWindows() {
         "./runtimes/Whisper.net.Runtime"
     }
 
-    if ($Engine -eq "Parakeet") {
-        $buildDirectory += "-parakeet"
-        $options += "-DWHISPER_NET_RUNTIME_NAME=parakeet"
+    # Reconfigure the Whisper build to relink GGML with Parakeet names, keeping the CUDA objects.
+    if ($ReuseCudaBuild -and (-not $Cuda -or $Engine -ne "Parakeet")) {
+        throw "ReuseCudaBuild requires a Parakeet CUDA build."
     }
+    if ($Engine -eq "Parakeet" -and -not $ReuseCudaBuild) {
+        $buildDirectory += "-parakeet"
+    }
+    $options += "-DWHISPER_NET_RUNTIME_NAME=$engineName"
 
     $avxOptions = @("-DGGML_AVX=ON", "-DGGML_AVX2=ON", "-DGGML_FMA=ON", "-DGGML_F16C=ON")
 
@@ -82,8 +87,13 @@ function BuildWindows() {
     }
     else {
         $platform = Get-MSBuildPlatform $Arch
-        $options += "-A"
-        $options += $platform
+        if ($Cuda -and $env:CMAKE_GENERATOR -eq "Ninja Multi-Config") {
+            # Ninja omits MinSizeRel from its default configurations.
+            $options += "-DCMAKE_CONFIGURATION_TYPES=$Configuration"
+        } else {
+            $options += "-A"
+            $options += $platform
+        }
 
         # Add AVX flags
         $options += $avxOptions
@@ -127,7 +137,7 @@ function BuildWindows() {
     $options += $buildDirectory
 
     # Clean up any old build directory if desired
-    if (Test-Path $buildDirectory) {
+    if (-not $ReuseCudaBuild -and (Test-Path $buildDirectory)) {
         Write-Host "Deleting old build files for $buildDirectory"
         Remove-Item -Force -Recurse -Path $buildDirectory
     }
@@ -150,10 +160,16 @@ function BuildWindows() {
     # Call CMake to generate the build files
     Write-Host "Running: cmake $($options -join ' ')"
     cmake $options
+    if ($LASTEXITCODE -ne 0) { throw "CMake configuration failed for $buildDirectory." }
 
     # Build with the specified configuration
     Write-Host "Building with configuration $Configuration"
-    cmake --build $buildDirectory --config $Configuration
+    if ($Cuda) {
+        cmake --build $buildDirectory --config $Configuration --target $engineName
+    } else {
+        cmake --build $buildDirectory --config $Configuration
+    }
+    if ($LASTEXITCODE -ne 0) { throw "CMake build failed for $buildDirectory." }
 
     # Create final output directories
     if (-not(Test-Path $runtimePath)) {

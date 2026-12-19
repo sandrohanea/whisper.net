@@ -118,10 +118,14 @@ linux_arm:
 	cp build/linux-arm/bin/libggml-base-$(ENGINE).so ./runtimes/$(RUNTIME_PACKAGE)/linux-arm/libggml-base-$(ENGINE).so
 	cp build/linux-arm/bin/libggml-cpu-$(ENGINE).so ./runtimes/$(RUNTIME_PACKAGE)/linux-arm/libggml-cpu-$(ENGINE).so
 
+# Switching engines only changes GGML output names. Keep the CUDA objects
+# for the second build and let CMake relink the engine-specific libraries.
 linux_x64_cuda:
+ifneq ($(REUSE_CUDA_BUILD),1)
 	rm -rf build/linux-x64-cuda
-	cmake $(ENGINE_PARAMETERS) -S . -B build/linux-x64-cuda -DCMAKE_C_COMPILER=x86_64-linux-gnu-gcc -DCMAKE_CXX_COMPILER=x86_64-linux-gnu-g++ -DCMAKE_SYSTEM_NAME=Linux -DCMAKE_SYSTEM_PROCESSOR=x86_64 -DGGML_CUDA=ON $(AVX_SUPPORT)
-	cmake --build build/linux-x64-cuda --config $(BUILD_TYPE)
+endif
+	cmake $(ENGINE_PARAMETERS) $(CMAKE_PARAMETERS) -S . -B build/linux-x64-cuda -DCMAKE_C_COMPILER=x86_64-linux-gnu-gcc -DCMAKE_CXX_COMPILER=x86_64-linux-gnu-g++ -DCMAKE_SYSTEM_NAME=Linux -DCMAKE_SYSTEM_PROCESSOR=x86_64 -DGGML_CUDA=ON $(AVX_SUPPORT)
+	cmake --build build/linux-x64-cuda --config $(BUILD_TYPE) --target $(ENGINE)
 	mkdir -p runtimes/$(RUNTIME_PACKAGE).Cuda.Linux/linux-x64
 	echo 'LDD VERSION'
 	ldd --version
@@ -132,9 +136,11 @@ linux_x64_cuda:
 	cp build/linux-x64-cuda/bin/libggml-cuda-$(ENGINE).so ./runtimes/$(RUNTIME_PACKAGE).Cuda.Linux/linux-x64/libggml-cuda-$(ENGINE).so
 
 linux_x64_cuda12:
+ifneq ($(REUSE_CUDA_BUILD),1)
 	rm -rf build/linux-x64-cuda12
-	cmake $(ENGINE_PARAMETERS) -S . -B build/linux-x64-cuda12 -DCMAKE_C_COMPILER=x86_64-linux-gnu-gcc -DCMAKE_CXX_COMPILER=x86_64-linux-gnu-g++ -DCMAKE_SYSTEM_NAME=Linux -DCMAKE_SYSTEM_PROCESSOR=x86_64 -DGGML_CUDA=ON $(AVX_SUPPORT)
-	cmake --build build/linux-x64-cuda12 --config $(BUILD_TYPE)
+endif
+	cmake $(ENGINE_PARAMETERS) $(CMAKE_PARAMETERS) -S . -B build/linux-x64-cuda12 -DCMAKE_C_COMPILER=x86_64-linux-gnu-gcc -DCMAKE_CXX_COMPILER=x86_64-linux-gnu-g++ -DCMAKE_SYSTEM_NAME=Linux -DCMAKE_SYSTEM_PROCESSOR=x86_64 -DGGML_CUDA=ON $(AVX_SUPPORT)
+	cmake --build build/linux-x64-cuda12 --config $(BUILD_TYPE) --target $(ENGINE)
 	mkdir -p runtimes/$(RUNTIME_PACKAGE).Cuda12.Linux/linux-x64
 	echo 'LDD VERSION'
 	ldd --version
