@@ -112,7 +112,7 @@ public sealed class WhisperStreamModelLoader : IWhisperModelLoader
 
     private void ThrowIfDisposed()
     {
-#if NET8_0_OR_GREATER
+#if !NETSTANDARD
         ObjectDisposedException.ThrowIf(isDisposed, this);
 #else
         if (isDisposed)

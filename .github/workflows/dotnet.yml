@@ -22,9 +22,8 @@ jobs:
         uses: actions/setup-dotnet@v5
         with:
           dotnet-version: |
-            8.0.x
-            9.0.x
             10.0.x
+            11.0.x
 
       - name: Download Artifacts
         id: download-artifact
@@ -36,25 +35,18 @@ jobs:
       - name: Restore dependencies
         run: dotnet restore ./Whisper.net.slnx
 
-      - name: Run Dependency Checker
-        run: |
-          dotnet run --project ./tools/WhisperNetDependencyChecker/WhisperNetDependencyChecker.csproj
-          dotnet run --project ./tools/WhisperNetDependencyChecker/WhisperNetDependencyChecker.csproj -- Cpu Parakeet
-
-      # Initializes the CodeQL tools for scanning.
-      - name: Initialize CodeQL
-        uses: github/codeql-action/init@v4
-        with:
-          languages: csharp
-          build-mode: manual
-
       - name: Build
         run: dotnet build ./Whisper.net.slnx --no-restore -warnaserror
+
+      - name: Run Dependency Checker
+        run: |
+          dotnet run --no-build --project ./tools/WhisperNetDependencyChecker/WhisperNetDependencyChecker.csproj
+          dotnet run --no-build --project ./tools/WhisperNetDependencyChecker/WhisperNetDependencyChecker.csproj -- Cpu Parakeet
 
       - name: Test
         run: |
           export WHISPER_TEST_MODEL_PATH="$(cd ./runtimes && pwd)"
-          dotnet test ./Whisper.net.slnx --no-build  --logger "trx" --framework net10.0
+          dotnet test ./Whisper.net.slnx --no-build --logger "trx"
 
       - name: Publish and run Native AOT smoke test
         run: |
@@ -68,11 +60,6 @@ jobs:
           name: Whisper.net MacOs Test Results
           path: ./**/*.trx
           reporter: dotnet-trx
-
-      - name: Perform CodeQL Analysis
-        uses: github/codeql-action/analyze@v4
-        with:
-          category: "/language:csharp"
 
       - name: Upload trx files
         uses: actions/upload-artifact@v6
@@ -92,9 +79,8 @@ jobs:
         uses: actions/setup-dotnet@v5
         with:
           dotnet-version: |
-            8.0.x
-            9.0.x
             10.0.x
+            11.0.x
 
       - name: Download Artifacts
         id: download-artifact
@@ -106,11 +92,6 @@ jobs:
       - name: Restore dependencies
         run: dotnet restore ./Whisper.net.slnx
 
-      - name: Run Dependency Checker
-        run: |
-          dotnet run --project ./tools/WhisperNetDependencyChecker/WhisperNetDependencyChecker.csproj
-          dotnet run --project ./tools/WhisperNetDependencyChecker/WhisperNetDependencyChecker.csproj -- Cpu Parakeet
-
       # Initializes the CodeQL tools for scanning.
       - name: Initialize CodeQL
         uses: github/codeql-action/init@v4
@@ -118,8 +99,14 @@ jobs:
           languages: csharp
           build-mode: manual
 
+      # Keep compilation in processes started under CodeQL tracing.
       - name: Build
-        run: dotnet build ./Whisper.net.slnx --no-restore -warnaserror
+        run: dotnet build ./Whisper.net.slnx --no-restore --disable-build-servers -warnaserror
+
+      - name: Run Dependency Checker
+        run: |
+          dotnet run --no-build --project ./tools/WhisperNetDependencyChecker/WhisperNetDependencyChecker.csproj
+          dotnet run --no-build --project ./tools/WhisperNetDependencyChecker/WhisperNetDependencyChecker.csproj -- Cpu Parakeet
 
       - name: Test
         run: |
@@ -164,9 +151,8 @@ jobs:
         uses: actions/setup-dotnet@v5
         with:
           dotnet-version: |
-            8.0.x
-            9.0.x
             10.0.x
+            11.0.x
 
       - name: Download Artifacts
         id: download-artifact
@@ -178,13 +164,20 @@ jobs:
       - name: Restore dependencies
         run: dotnet restore ./Whisper.net.slnx
 
+      - name: Initialize CodeQL
+        uses: github/codeql-action/init@v4
+        with:
+          languages: csharp
+          build-mode: manual
+
+      # Keep compilation in processes started under CodeQL tracing.
+      - name: Build
+        run: dotnet build ./Whisper.net.slnx --no-restore --disable-build-servers -warnaserror
+
       - name: Run Dependency Checker
         run: |
-          dotnet run --project ./tools/WhisperNetDependencyChecker/WhisperNetDependencyChecker.csproj
-          dotnet run --project ./tools/WhisperNetDependencyChecker/WhisperNetDependencyChecker.csproj -- Cpu Parakeet
-
-      - name: Build
-        run: dotnet build ./Whisper.net.slnx --no-restore -warnaserror
+          dotnet run --no-build --project ./tools/WhisperNetDependencyChecker/WhisperNetDependencyChecker.csproj
+          dotnet run --no-build --project ./tools/WhisperNetDependencyChecker/WhisperNetDependencyChecker.csproj -- Cpu Parakeet
 
       - name: Test
         run: |
@@ -213,3 +206,8 @@ jobs:
           name: test-results-linux
           path: ./**/*.trx
           retention-days: 7
+
+      - name: Perform CodeQL Analysis
+        uses: github/codeql-action/analyze@v4
+        with:
+          category: "/language:csharp"

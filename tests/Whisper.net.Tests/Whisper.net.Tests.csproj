@@ -1,6 +1,6 @@
 ﻿<Project Sdk="Microsoft.NET.Sdk">
 
-  <!-- Whisper.net.Runtime cannot be referenced in MAUI ios dependency project that is only targetting net8.0 or net9.0 as it will copy the runtimes for linux, mac and windows and will cause the build to fail. -->
+  <!-- Desktop runtime imports must be disabled when this shared test assembly is consumed by the MAUI runner. -->
 
  <Import Condition="$(USE_WHISPER_NOAVX_TESTS) != ''"
           Project="../../runtimes/Whisper.net.Runtime.NoAvx/Whisper.net.Runtime.NoAvx.targets" />
@@ -36,7 +36,7 @@
     <TestTfmsInParallel>false</TestTfmsInParallel>
     <!-- This shared test assembly targets desktop .NET even when consumed by the MAUI runner. -->
     <DefineConstants Condition="'$(USE_WHISPER_MAUI_TESTS)' != ''">$(DefineConstants);WHISPER_MAUI_TESTS</DefineConstants>
-    <TargetFrameworks>net9.0;net10.0</TargetFrameworks>
+    <TargetFrameworks>net10.0;net11.0</TargetFrameworks>
     <NoWarn>xUnit1041</NoWarn>
 	</PropertyGroup>
 
@@ -57,9 +57,7 @@
 
 
   <PropertyGroup Condition="$([MSBuild]::IsOSPlatform('Windows')) AND $(USE_WHISPER_NOAVX_TESTS) == ''">
-    <TargetFrameworks>
-      net9.0;net10.0;net48;
-    </TargetFrameworks>
+    <TargetFrameworks>$(TargetFrameworks);net48</TargetFrameworks>
   </PropertyGroup>
 
 	<ItemGroup>

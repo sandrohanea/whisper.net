@@ -40,7 +40,7 @@ public sealed class WhisperFactory : IDisposable
             var nativeContext = LoadNativeContext();
             isEagerlyInitialized = true;
 
-#if NET8_0_OR_GREATER
+#if !NETSTANDARD
             contextLazy = new Lazy<IntPtr>(nativeContext);
 #else
             contextLazy = new Lazy<IntPtr>(() => nativeContext);
@@ -212,7 +212,7 @@ public sealed class WhisperFactory : IDisposable
     /// <exception cref="WhisperModelLoadException">Throws if the model couldn't be loaded.</exception>
     public WhisperProcessorBuilder CreateBuilder()
     {
-#if NET8_0_OR_GREATER
+#if !NETSTANDARD
         ObjectDisposedException.ThrowIf(wasDisposed, this);
 #else
         if (wasDisposed)

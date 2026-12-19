@@ -3,7 +3,7 @@ Development guide
 This document describes recommended local development setup, including optional devcontainer notes.
 
 Prerequisites
-- .NET SDKs: Install 8.0, 9.0, and 10.0 SDKs (matching CI matrices).
+- Install the .NET 11 SDK to build the solution and the .NET 10 runtime to run the tools and both desktop test targets. CI installs both SDKs.
 - Git (with submodule support) if you plan to build native runtimes from whisper.cpp.
 - Platform-specific build tools as needed (Xcode on macOS if working with Apple/CoreML, Android SDK if working with MAUI Android, etc.).
 
@@ -11,9 +11,8 @@ Devcontainer (optional)
 - You can use a devcontainer to get a consistent environment for development and CI-parity.
 - VS Code users: Install the Dev Containers extension: https://marketplace.visualstudio.com/items?itemName=ms-vscode-remote.remote-containers
 - General Dev Containers docs: https://containers.dev/
-- Suggested base image: mcr.microsoft.com/dotnet/sdk:8.0 (add 9.0/10.0 SDKs via install scripts or use side-by-side SDK images).
+- Suggested base image: `mcr.microsoft.com/dotnet/sdk:11.0` with the .NET 10 runtime installed alongside it.
 - Recommended components to include:
-  - dotnet SDKs: 8.0, 9.0, 10.0
   - git, cmake, ninja, build-essential (Linux)
   - Android SDK/NDK if building MAUI Android or native Android runtimes
   - Optional: Vulkan/CUDA/OpenVINO tools if working on those runtimes
@@ -42,7 +41,8 @@ Native runtime usage during development
 - Local native builds: If you change native code and want to test locally, see the section “Building The Runtime” for build instructions. Ensure your output layout matches the expected runtimes folders (./runtimes/*) so the loader can probe them.
 
 MAUI/mobile tooling
-- Android: Install Android SDK, create an emulator, and optionally use Dotnet XHarness to drive tests. Docs: https://github.com/dotnet/xharness
+- Follow the [mobile test setup](tests/README.md) to match the .NET workloads and Xcode version used in CI.
+- Android: Install Java 21 and the Android SDK, create an emulator, and optionally use Dotnet XHarness to drive tests. Docs: https://github.com/dotnet/xharness
 - iOS (macOS only): Install Xcode, create iOS simulators, use XHarness for automation.
 
 Tips

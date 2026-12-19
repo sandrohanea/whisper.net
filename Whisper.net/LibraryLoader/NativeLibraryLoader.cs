@@ -23,7 +23,7 @@ public static class NativeLibraryLoader
         if (RuntimeOptions.LoadedParakeetLibrary.HasValue
             || RuntimeInformation.OSArchitecture.ToString().Equals("wasm", StringComparison.OrdinalIgnoreCase))
         {
-#if NET8_0_OR_GREATER
+#if !NETSTANDARD
             return ParakeetLoadResult.Success(new LibraryImportLibParakeet());
 #else
             return ParakeetLoadResult.Success(new DllImportsNativeParakeet());
@@ -47,7 +47,7 @@ public static class NativeLibraryLoader
         if (RuntimeOptions.LoadedLibrary.HasValue
             || RuntimeInformation.OSArchitecture.ToString().Equals("wasm", StringComparison.OrdinalIgnoreCase))
         {
-#if NET8_0_OR_GREATER
+#if !NETSTANDARD
             WhisperLogger.Log(WhisperLogLevel.Debug, "Using LibraryImportLibWhisper for whisper library with bypassed loading.");
             return LoadResult.Success(new LibraryImportLibWhisper());
 #else

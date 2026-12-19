@@ -27,7 +27,7 @@ public sealed class WhisperProcessor : IAsyncDisposable, IDisposable
     private readonly INativeParakeet? nativeParakeet;
     private readonly List<GCHandle> gcHandles = [];
     private readonly SemaphoreSlim processingSemaphore;
-#if NET9_0_OR_GREATER
+#if !NETSTANDARD
     private readonly Lock languageLock = new();
 #else
     private readonly object languageLock = new();

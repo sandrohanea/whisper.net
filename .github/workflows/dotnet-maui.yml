@@ -9,6 +9,9 @@ on:
   workflow_call:
 
 env:
+  # Keep the iOS workload and Xcode versions in sync.
+  DOTNET_WORKLOAD_VERSION: "11.0.101"
+  XCODE_VERSION: "27.2"
   IOS_SIMULATOR_VERSION: "27.0"
   IOS_SIMULATOR_DEVICE: "iPhone 18 Pro"
 
@@ -27,13 +30,12 @@ jobs:
         uses: actions/setup-dotnet@v5
         with:
           dotnet-version: |
-            8.0.x
-            9.0.x
             10.0.x
+            11.0.x
 
       - uses: maxim-lobanov/setup-xcode@ed7a3b1fda3918c0306d1b724322adc0b8cc0a90
         with:
-          xcode-version: "27.0"
+          xcode-version: ${{ env.XCODE_VERSION }}
 
       - name: Download Artifacts
         id: download-artifact
@@ -43,12 +45,19 @@ jobs:
           path: runtimes
 
       - name: Install dotnet workloads
-        run: |
-          dotnet workload install maui --ignore-failed-sources
-          dotnet workload install tvos --ignore-failed-sources
+        run: dotnet workload install maui tvos --version "$DOTNET_WORKLOAD_VERSION"
+
+      - name: Install Java
+        uses: actions/setup-java@v5
+        with:
+          distribution: "microsoft"
+          java-version: "21"
 
       - name: Restore dependencies
         run: dotnet restore ./Whisper.net.Maui.Tests.slnx
+
+      - name: Install Android SDK dependencies
+        run: dotnet build ./tests/Whisper.net.Tests.Maui/Whisper.net.Tests.Maui.csproj -t:InstallAndroidDependencies -f net11.0-android -p:AcceptAndroidSdkLicenses=true
 
       - name: Install xharness
         run: dotnet tool install Microsoft.DotNet.XHarness.CLI --global --version "10.0.0-*"
@@ -57,18 +66,18 @@ jobs:
         run: dotnet run --file .github/scripts/IosSimulator.cs -- ensure-runtime "$IOS_SIMULATOR_VERSION"
 
       - name: Build ios-simulator
-        run: dotnet build ./tests/Whisper.net.Tests.Maui/Whisper.net.Tests.Maui.csproj -c Debug -f net10.0-ios -r iossimulator-arm64 -p:EmbedAssembliesIntoAppBundle=true -p:CodesignKey="" -p:CodesignProvision=""
+        run: dotnet build ./tests/Whisper.net.Tests.Maui/Whisper.net.Tests.Maui.csproj -c Debug -f net11.0-ios -r iossimulator-arm64 -p:EmbedAssembliesIntoAppBundle=true -p:CodesignKey="" -p:CodesignProvision=""
 
       - name: Build android
-        run: dotnet build ./tests/Whisper.net.Tests.Maui/Whisper.net.Tests.Maui.csproj -c Debug -f net10.0-android -p:EmbedAssembliesIntoApk=true
+        run: dotnet build ./tests/Whisper.net.Tests.Maui/Whisper.net.Tests.Maui.csproj -c Debug -f net11.0-android -p:EmbedAssembliesIntoApk=true
 
       - name: Upload apk and ios app
         uses: actions/upload-artifact@v6
         with:
           name: maui-build-artifacts
           path: |
-            ./tests/Whisper.net.Tests.Maui/bin/Debug/net10.0-ios/iossimulator-arm64/Whisper.net.Tests.Maui.app
-            ./tests/Whisper.net.Tests.Maui/bin/Debug/net10.0-android/com.companyname.whisper.net.tests.maui-Signed.apk
+            ./tests/Whisper.net.Tests.Maui/bin/Debug/net11.0-ios/iossimulator-arm64/Whisper.net.Tests.Maui.app
+            ./tests/Whisper.net.Tests.Maui/bin/Debug/net11.0-android/com.companyname.whisper.net.tests.maui-Signed.apk
 
   dotnet-maui-test-android:
     runs-on: ubuntu-latest
@@ -83,10 +92,7 @@ jobs:
       - name: Setup .NET
         uses: actions/setup-dotnet@v5
         with:
-          dotnet-version: |
-            8.0.x
-            9.0.x
-            10.0.x
+          dotnet-version: 10.0.x
 
       - name: Download Artifacts
         id: download-artifact
@@ -109,7 +115,7 @@ jobs:
         with:
           api-level: 29
           arch: x86_64
-          script: xharness android test --app=./maui-build-artifacts/net10.0-android/com.companyname.whisper.net.tests.maui-Signed.apk -p com.companyname.whisper.net.tests.maui -i com.companyname.whisper.net.tests.maui.AndroidMauiTestInstrumentation -o=./test-results/android --timeout "00:30:00"
+          script: xharness android test --app=./maui-build-artifacts/net11.0-android/com.companyname.whisper.net.tests.maui-Signed.apk -p com.companyname.whisper.net.tests.maui -i com.companyname.whisper.net.tests.maui.AndroidMauiTestInstrumentation -o=./test-results/android --timeout "00:30:00"
 
       - name: Upload Maui Android xharness test results
         if: ${{ always() }}
@@ -132,14 +138,11 @@ jobs:
       - name: Setup .NET
         uses: actions/setup-dotnet@v5
         with:
-          dotnet-version: |
-            8.0.x
-            9.0.x
-            10.0.x
+          dotnet-version: 10.0.x
 
       - uses: maxim-lobanov/setup-xcode@ed7a3b1fda3918c0306d1b724322adc0b8cc0a90
         with:
-          xcode-version: "27.0"
+          xcode-version: ${{ env.XCODE_VERSION }}
 
       - name: Download Artifacts
         id: download-artifact
@@ -174,7 +177,7 @@ jobs:
           fi
           mkdir -p ./test-results/ios
           xcrun simctl bootstatus "$simulator_id" -b | tee ./test-results/ios/simulator-boot.log
-          xharness apple test --app=./maui-build-artifacts/net10.0-ios/iossimulator-arm64/Whisper.net.Tests.Maui.app --output-directory=./test-results/ios --target=ios-simulator-64 --device="$simulator_id" --mlaunch="${{ steps.ios-mlaunch.outputs.path }}" --timeout "00:30:00"
+          xharness apple test --app=./maui-build-artifacts/net11.0-ios/iossimulator-arm64/Whisper.net.Tests.Maui.app --output-directory=./test-results/ios --target=ios-simulator-64 --device="$simulator_id" --mlaunch="${{ steps.ios-mlaunch.outputs.path }}" --timeout "00:30:00"
       - name: Upload Maui iOS xharness test results
         if: ${{ always() }}
         uses: actions/upload-artifact@v6

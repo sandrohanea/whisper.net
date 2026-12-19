@@ -5,7 +5,7 @@ namespace Whisper.net.Internals;
 internal class AsyncAutoResetEvent
 {
     private static readonly Task Completed = Task.CompletedTask;
-#if NET9_0_OR_GREATER
+#if !NETSTANDARD
     private readonly Lock sync = new();
 #else
     private readonly object sync = new();

@@ -3,14 +3,14 @@ Running tests for Whisper.net
 This document explains how to run the test suites locally, what you need installed, and optional environment variables that can improve reliability when downloading models.
 
 Prerequisites
-- .NET SDKs: The repository targets multiple TFMs. Install the latest 8.0, 9.0, and 10.0 .NET SDKs (as used in CI).
+- Install the .NET 11 SDK and the .NET 10 runtime to run both desktop test targets.
 - Internet access: Some tests download Whisper ggml models on first run.
 - Platform specifics for native runtimes may apply (see root readme for runtime prerequisites).
 - Alternative: fully offline/local runs. You can pre-download a model once and point tests to it (see Offline/local model cache section below).
 
 Test projects
-- tests/Whisper.net.Tests: Standard .NET tests (xUnit) executed on Windows, Linux, and macOS.
-- tests/Whisper.net.Tests.Maui: MAUI tests that target Android and iOS simulators (primarily exercised in CI).
+- tests/Whisper.net.Tests: xUnit tests for .NET 10 and .NET 11 on Windows, Linux, and macOS, plus .NET Framework 4.8 on Windows.
+- tests/Whisper.net.Tests.Maui: .NET 11 MAUI tests that target Android and iOS simulators (primarily exercised in CI).
 
 Basic usage
 - Run all tests in the main solution:
@@ -19,7 +19,7 @@ Basic usage
   - dotnet test ./tests/Whisper.net.Tests/Whisper.net.Tests.csproj
 
 Running tests from IDEs
-- Visual Studio 2022: Open Whisper.net.slnx and use Test Explorer to run tests. Ensure required SDKs/workloads are installed (see root README and DEVELOPMENT.md).
+- Visual Studio 2026: Open Whisper.net.slnx and use Test Explorer to run tests. Ensure required SDKs/workloads are installed (see root README and DEVELOPMENT.md).
 - JetBrains Rider: Open the solution and use the Unit Tests tool window. Rider discovers xUnit tests automatically; you can filter by project.
 - Visual Studio Code: Use the Dev Containers extension for a preconfigured environment or install the C# extensions and .NET SDKs locally. Run tests via the integrated terminal (dotnet test) or configure tasks.
 
@@ -49,15 +49,16 @@ Environment variables
   - Full path to `ggml-parakeet-tdt-0.6b-v3-q4_0.bin` from the [`sandrohanea/whisper.net` v5 mirror](https://huggingface.co/sandrohanea/whisper.net/resolve/v5/parakeet/ggml-parakeet-tdt-0.6b-v3-q4_0.bin). Enables real Parakeet transcription coverage; the test verifies SHA-256 `aa7fe2f5fb47d863ca23e8b1d490632d63a2599f515268b6d6bd656158dad45e`.
 
 MAUI tests (advanced)
+- Install the workloads with `dotnet workload install maui tvos --version 11.0.101` and set `USE_WHISPER_MAUI=true` and `USE_WHISPER_MAUI_TESTS=true` before building `Whisper.net.Maui.Tests.slnx`.
 - Android
-  - Requires Android SDK, an emulator, and (optionally) xharness if you want to reproduce CI flows locally.
+  - Requires Java 21, the Android SDK, an API 24 or newer emulator, and (optionally) xharness if you want to reproduce CI flows locally.
   - Example CI command (runs inside GitHub Actions):
-    - xharness android test --app=./maui-build-artifacts/net10.0-android/com.companyname.whisper.net.tests.maui-Signed.apk -p com.companyname.whisper.net.tests.maui -i com.companyname.whisper.net.tests.maui.AndroidMauiTestInstrumentation -o=./test-results/android
+    - xharness android test --app=./maui-build-artifacts/net11.0-android/com.companyname.whisper.net.tests.maui-Signed.apk -p com.companyname.whisper.net.tests.maui -i com.companyname.whisper.net.tests.maui.AndroidMauiTestInstrumentation -o=./test-results/android
 - iOS (macOS only)
   - Requires Xcode, iOS simulators, and xharness to mirror CI execution.
   - Example CI command:
-    - xharness apple test --app=./maui-build-artifacts/net10.0-ios/iossimulator-arm64/Whisper.net.Tests.Maui.app --output-directory=./test-results/ios --target=ios-simulator-64 --device="iPhone 18 Pro" --timeout "00:30:00"
-  - CI uses Xcode 27.0 with the iOS 27.0 simulator runtime. It creates the configured device if needed, waits for it to finish booting, and passes its UDID to XHarness. The runtime version and device name are configured once in `.github/workflows/dotnet-maui.yml`.
+    - xharness apple test --app=./maui-build-artifacts/net11.0-ios/iossimulator-arm64/Whisper.net.Tests.Maui.app --output-directory=./test-results/ios --target=ios-simulator-64 --device="iPhone 18 Pro" --timeout "00:30:00"
+  - CI uses Xcode 27.2 with the iOS 27.0 simulator runtime. It creates the configured device if needed, waits for it to finish booting, and passes its UDID to XHarness. The runtime version and device name are configured once in `.github/workflows/dotnet-maui.yml`.
 - Tip: For most local development, it is sufficient to run tests/Whisper.net.Tests. MAUI tests are primarily validated in CI.
 - Docs: Dotnet XHarness documentation: https://github.com/dotnet/xharness
 
