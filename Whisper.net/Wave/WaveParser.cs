@@ -1,14 +1,12 @@
 // Licensed under the MIT license: https://opensource.org/licenses/MIT
 
-using System.Runtime.CompilerServices;
-
 namespace Whisper.net.Wave;
 
 /// <summary>
 /// Represents a parser for the wave stream, that can read the samples and the metadata from the file.
 /// </summary>
 /// <remarks>
-/// The 
+/// Sample methods return the entire decoded audio in memory. Limit input size when processing untrusted streams.
 /// </remarks>
 /// <param name="waveStream">The wave stream to be processed.</param>
 /// <param name="options">Parser options. Optional.</param>
@@ -98,99 +96,30 @@ public sealed class WaveParser(Stream waveStream, WaveParserOptions? options = n
     /// <summary>
     /// Returns the average samples from all channels.
     /// </summary>
-    public async Task<float[]> GetAvgSamplesAsync(CancellationToken cancellationToken = default)
+    public Task<float[]> GetAvgSamplesAsync(CancellationToken cancellationToken = default)
     {
-        await InitializeAsync(cancellationToken);
-
-        var samples = new float[SamplesCount];
-
-        var sampleIndex = 0;
-        await foreach (var sampleFrame in InternalReadSamples(useAsync: true, cancellationToken))
-        {
-            var sampleSum = 0L;
-            for (var i = 0; i < sampleFrame.Length; i++)
-            {
-                sampleSum += sampleFrame[i];
-            }
-
-            samples[sampleIndex++] = (sampleSum / ValueToDivide) / channels;
-        }
-        return samples;
+        return ReadSamplesAsync(null, useAsync: true, cancellationToken);
     }
 
     /// <summary>
     /// Returns the average samples from all channels.
     /// </summary>
-    /// <returns></returns>
     public float[] GetAvgSamples()
     {
-        Initialize();
-
-        var asyncEnumerator = InternalReadSamples(useAsync: false, CancellationToken.None).GetAsyncEnumerator();
-        var samples = new float[SamplesCount];
-        var sampleIndex = 0;
-        // Will disable CA2012 as I took care of the async enumerator to always run synchronous if useAsync is false.
-#pragma warning disable CA2012 // Use ValueTasks correctly
-        while (asyncEnumerator.MoveNextAsync().GetAwaiter().GetResult())
-        {
-            var sampleFrame = asyncEnumerator.Current;
-            var sampleSum = 0L;
-            for (var i = 0; i < sampleFrame.Length; i++)
-            {
-                sampleSum += sampleFrame[i];
-            }
-
-            samples[sampleIndex++] = (sampleSum / ValueToDivide) / channels;
-        }
-#pragma warning restore CA2012 // Use ValueTasks correctly
-        return samples;
+        return ReadSamplesAsync(null, useAsync: false, CancellationToken.None).GetAwaiter().GetResult();
     }
 
     /// <summary>
-    /// Returns the number of samples for the given channel.
+    /// Returns the samples for the given channel.
     /// </summary>
-    /// <param name="channelIndex">The channel index.</param>
-    /// <returns></returns>
-    /// <exception cref="ArgumentOutOfRangeException"></exception>
     public float[] GetChannelSamples(int channelIndex = 0)
     {
-        Initialize();
-        if (channelIndex >= channels)
-        {
-            throw new ArgumentOutOfRangeException(nameof(channelIndex));
-        }
-
-        var samples = new float[SamplesCount];
-        var sampleIndex = 0;
-
-        var asyncEnumerator = InternalReadSamples(useAsync: false, CancellationToken.None).GetAsyncEnumerator();
-        // Will disable CA2012 as I took care of the async enumerator to always run synchronous if useAsync is false.
-#pragma warning disable CA2012 // Use ValueTasks correctly
-        while (asyncEnumerator.MoveNextAsync().GetAwaiter().GetResult())
-        {
-            var sampleFrame = asyncEnumerator.Current;
-            samples[sampleIndex++] = sampleFrame[channelIndex] / ValueToDivide;
-        }
-#pragma warning restore CA2012 // Use ValueTasks correctly
-        return samples;
+        return ReadSamplesAsync(channelIndex, useAsync: false, CancellationToken.None).GetAwaiter().GetResult();
     }
 
-    public async Task<float[]> GetChannelSamplesAsync(int channelIndex = 0, CancellationToken cancellationToken = default)
+    public Task<float[]> GetChannelSamplesAsync(int channelIndex = 0, CancellationToken cancellationToken = default)
     {
-        await InitializeAsync(cancellationToken);
-        if (channelIndex >= channels)
-        {
-            throw new ArgumentOutOfRangeException(nameof(channelIndex));
-        }
-
-        var samples = new float[SamplesCount];
-        var sampleIndex = 0;
-
-        await foreach (var sampleFrame in InternalReadSamples(useAsync: true, cancellationToken))
-        {
-            samples[sampleIndex++] = sampleFrame[channelIndex] / ValueToDivide;
-        }
-        return samples;
+        return ReadSamplesAsync(channelIndex, useAsync: true, cancellationToken);
     }
 
     /// <summary>
@@ -209,58 +138,108 @@ public sealed class WaveParser(Stream waveStream, WaveParserOptions? options = n
         return InternalInitialize(useAsync: true, cancellationToken);
     }
 
-    private async IAsyncEnumerable<long[]> InternalReadSamples(bool useAsync, [EnumeratorCancellation] CancellationToken cancellationToken)
+    private async Task<int> ReadUpToAsync(byte[] buffer, int count, bool useAsync, CancellationToken cancellationToken)
     {
-        var buffer = new byte[2048 * channels];
-        var memoryBuffer = buffer.AsMemory();
-
-        var sampleIndex = 0;
-        var bytesRead = int.MaxValue;
-
-        while (bytesRead > 0 && sampleIndex < SamplesCount)
+        var offset = 0;
+        while (offset < count)
         {
-            // We need to ensure that we don't read from the stream, more data than the data filled by samples count.
-            var maxBytesToRead = (int)Math.Min(buffer.Length, (SamplesCount - sampleIndex) * FrameSize);
+            int read;
             if (useAsync)
             {
 #if NETSTANDARD
-                bytesRead = await waveStream.ReadAsync(buffer, 0, maxBytesToRead, cancellationToken);
+                read = await waveStream.ReadAsync(buffer, offset, count - offset, cancellationToken);
 #else
-                var memoryToUse = maxBytesToRead == buffer.Length ? memoryBuffer : memoryBuffer[..maxBytesToRead];
-                bytesRead = await waveStream.ReadAsync(memoryToUse, cancellationToken);
+                read = await waveStream.ReadAsync(buffer.AsMemory(offset, count - offset), cancellationToken);
 #endif
             }
             else
             {
-                bytesRead = waveStream.Read(buffer, 0, maxBytesToRead);
+                read = waveStream.Read(buffer, offset, count - offset);
             }
 
-            for (var i = 0; i < bytesRead;)
+            if (read == 0)
             {
-                var currentSamples = new long[channels];
+                break;
+            }
+            offset += read;
+        }
+        return offset;
+    }
 
-                for (var currentChannel = 0; currentChannel < channels; currentChannel++)
+    private async Task<float[]> ReadSamplesAsync(int? channelIndex, bool useAsync, CancellationToken cancellationToken)
+    {
+        await InternalInitialize(useAsync, cancellationToken);
+        if (channelIndex < 0 || channelIndex >= channels)
+        {
+            throw new ArgumentOutOfRangeException(nameof(channelIndex));
+        }
+
+        if (SamplesCount > int.MaxValue)
+        {
+            throw new NotSupportedWaveException("Too many samples for a single array.");
+        }
+
+        var sampleCount = (int)SamplesCount;
+        var frameSize = FrameSize;
+        var bytesPerSample = bitsPerSample / 8;
+        var framesPerRead = Math.Max(1, 8192 / frameSize);
+        var buffer = new byte[framesPerRead * frameSize];
+        // Only seekable streams have a verified data size. Grow other results as frames arrive.
+        var samples = new float[waveStream.CanSeek ? sampleCount : Math.Min(sampleCount, framesPerRead)];
+        var sampleIndex = 0;
+        while (sampleIndex < sampleCount)
+        {
+            var count = Math.Min(framesPerRead, sampleCount - sampleIndex) * frameSize;
+            var bytesRead = await ReadUpToAsync(buffer, count, useAsync, cancellationToken);
+            if (bytesRead < count && !options.AllowLessSamples)
+            {
+                throw new CorruptedWaveException("Invalid wave file, could not read all the samples.");
+            }
+
+            var frames = bytesRead / frameSize;
+            if (sampleIndex + frames > samples.Length)
+            {
+                Array.Resize(ref samples, (int)Math.Min(sampleCount, 2L * samples.Length));
+            }
+
+            for (var i = 0; i < frames * frameSize; i += frameSize)
+            {
+                if (channelIndex is int channel)
                 {
-                    var (currentChannelValue, bytesConsumed) = bitsPerSample switch
-                    {
-                        8 => (buffer[i] - 128, 1),
-                        16 => (BitConverter.ToInt16(buffer, i), 2),
-                        24 => (BitConverter.ToInt32(buffer, i) >> 8, 3),
-                        _ => (BitConverter.ToInt32(buffer, i), 4),
-                    };
-                    currentSamples[currentChannel] = currentChannelValue;
-                    i += bytesConsumed;
+                    samples[sampleIndex++] = ReadSample(buffer, i + channel * bytesPerSample) / ValueToDivide;
                 }
-                yield return currentSamples;
-                sampleIndex++;
+                else
+                {
+                    var sum = 0L;
+                    for (var j = i; j < i + frameSize; j += bytesPerSample)
+                    {
+                        sum += ReadSample(buffer, j);
+                    }
+                    samples[sampleIndex++] = (sum / ValueToDivide) / channels;
+                }
+            }
+
+            if (bytesRead < count)
+            {
+                break;
             }
         }
 
-        if (sampleIndex < SamplesCount && !options.AllowLessSamples)
+        if (samples.Length != sampleIndex)
         {
-            throw new CorruptedWaveException("Invalid wave file, the size is too small and couldn't read all the samples.");
+            Array.Resize(ref samples, sampleIndex);
         }
+        return samples;
     }
+
+    private int ReadSample(byte[] buffer, int offset) => bitsPerSample switch
+    {
+        8 => buffer[offset] - 128,
+        16 => BitConverter.ToInt16(buffer, offset),
+        // Sign-extend the high byte without reading into the next sample.
+        24 => buffer[offset] | (buffer[offset + 1] << 8) | ((sbyte)buffer[offset + 2] << 16),
+        _ => BitConverter.ToInt32(buffer, offset)
+    };
 
     private async Task InternalInitialize(bool useAsync, CancellationToken cancellationToken)
     {
@@ -269,89 +248,84 @@ public sealed class WaveParser(Stream waveStream, WaveParserOptions? options = n
             return;
         }
 
-        async Task<int> ReadBytesAsync(byte[] buffer, int offset, int count)
+        var buffer = new byte[12];
+        var headerBytes = 0L;
+        byte[]? skipBuffer = null;
+
+        async Task ReadRequiredAsync(byte[] destination, int count)
         {
-            if (useAsync)
+            if (await ReadUpToAsync(destination, count, useAsync, cancellationToken) != count)
             {
-#if NETSTANDARD
-                return await waveStream.ReadAsync(buffer, offset, count, cancellationToken);
-#else
-                return await waveStream.ReadAsync(buffer.AsMemory(offset, count), cancellationToken);
-#endif
+                throw new CorruptedWaveException("Invalid wave file, truncated header or chunk.");
+            }
+            headerBytes += count;
+        }
+
+        async Task SkipAsync(long count)
+        {
+            if (count == 0)
+            {
+                return;
             }
 
-            return waveStream.Read(buffer, offset, count);
+            if (waveStream.CanSeek)
+            {
+                if (count > waveStream.Length - waveStream.Position)
+                {
+                    throw new CorruptedWaveException("Invalid wave chunk size.");
+                }
+                waveStream.Seek(count, SeekOrigin.Current);
+                return;
+            }
+
+            while (count > 0)
+            {
+                skipBuffer ??= new byte[8192];
+                var bytesToSkip = (int)Math.Min(count, skipBuffer.Length);
+                await ReadRequiredAsync(skipBuffer, bytesToSkip);
+                count -= bytesToSkip;
+            }
         }
 
-        var buffer = new byte[12];
-        var actualRead = await ReadBytesAsync(buffer, 0, 12);
-
-        if (actualRead != 12)
+        async Task<uint> FindChunkAsync(string name)
         {
-            throw new CorruptedWaveException("Invalid wave file, the size is too small.");
+            while (true)
+            {
+                await ReadRequiredAsync(buffer, 8);
+                var size = BitConverter.ToUInt32(buffer, 4);
+                if (buffer[0] == name[0] && buffer[1] == name[1] && buffer[2] == name[2] && buffer[3] == name[3])
+                {
+                    return size;
+                }
+
+                // RIFF chunks are padded to an even byte boundary.
+                await SkipAsync((long)size + (size & 1));
+            }
         }
 
-        //Read RIFF Header
+        await ReadRequiredAsync(buffer, 12);
+
+        // Read RIFF header
         if (buffer[0] != 'R' || buffer[1] != 'I' || buffer[2] != 'F' || buffer[3] != 'F')
         {
             throw new CorruptedWaveException("Invalid wave file RIFF header.");
         }
 
-        // Skip FileSize 4 => 8
-
-        // Read Wave and Fmt tags
         if (buffer[8] != 'W' || buffer[9] != 'A' || buffer[10] != 'V' || buffer[11] != 'E')
         {
             throw new CorruptedWaveException("Invalid wave file header.");
         }
 
-        // Search for format chunk
-        int fmtChunkSize;
-        while (true)
-        {
-            var nextChunkHeader = new byte[8];
-
-            actualRead = await ReadBytesAsync(nextChunkHeader, 0, 8);
-
-            if (actualRead != 8)
-            {
-                throw new CorruptedWaveException("Invalid wave file, cannot read next chunk.");
-            }
-
-            var chunkSize = BitConverter.ToInt32(nextChunkHeader, 4);
-            if (chunkSize < 0)
-            {
-                throw new CorruptedWaveException("Invalid wave chunk size.");
-            }
-
-            if (nextChunkHeader[0] == 'f' && nextChunkHeader[1] == 'm' && nextChunkHeader[2] == 't' && nextChunkHeader[3] == ' ')
-            {
-                fmtChunkSize = chunkSize;
-                break;
-            }
-
-            if (waveStream.CanSeek)
-            {
-                waveStream.Seek(chunkSize, SeekOrigin.Current);
-            }
-            else
-            {
-                var restOfChunk = new byte[chunkSize];
-                await ReadBytesAsync(restOfChunk, 0, chunkSize);
-            }
-        }
-
+        var fmtChunkSize = await FindChunkAsync("fmt ");
         if (fmtChunkSize < 16)
         {
             throw new CorruptedWaveException("Invalid wave format size.");
         }
 
-        var fmtBuffer = new byte[fmtChunkSize];
-        actualRead = await ReadBytesAsync(fmtBuffer, 0, fmtChunkSize);
-        if (actualRead != fmtChunkSize)
-        {
-            throw new CorruptedWaveException("Invalid wave file, cannot read format chunk.");
-        }
+        // Only the first 40 bytes are needed, even for WAVE_FORMAT_EXTENSIBLE.
+        var fmtBuffer = new byte[Math.Min(fmtChunkSize, 40u)];
+        await ReadRequiredAsync(fmtBuffer, fmtBuffer.Length);
+        await SkipAsync((long)fmtChunkSize - fmtBuffer.Length + (fmtChunkSize & 1));
 
         // Read Format
         var format = BitConverter.ToUInt16(fmtBuffer, 0);
@@ -392,10 +366,6 @@ public sealed class WaveParser(Stream waveStream, WaveParserOptions? options = n
             throw new NotSupportedWaveException("Only 16KHz sample rate is supported.");
         }
 
-        // Skip Average bytes rate 8 => 12
-
-        // Skip Block Allign 12 => 14
-
         bitsPerSample = BitConverter.ToUInt16(fmtBuffer, 14);
 
         if (bitsPerSample != 8 && bitsPerSample != 16 && bitsPerSample != 24 && bitsPerSample != 32)
@@ -403,45 +373,33 @@ public sealed class WaveParser(Stream waveStream, WaveParserOptions? options = n
             throw new NotSupportedWaveException($"Bits per sample {bitsPerSample} is not supported.");
         }
 
-        // Seek data chuunk
-        // Read chunk name and size
-
-        await ReadBytesAsync(buffer, 0, 8);
-
-        while (buffer[0] != 'd' || buffer[1] != 'a' || buffer[2] != 't' || buffer[3] != 'a')
+        dataChunkSize = await FindChunkAsync("data");
+        if (waveStream.CanSeek)
         {
-            var chunkSize = BitConverter.ToInt32(buffer, 4);
-            if (chunkSize < 0)
+            var remaining = waveStream.Length - waveStream.Position;
+            if (remaining < 0)
             {
-                throw new CorruptedWaveException("Invalid wave chunk size.");
+                throw new CorruptedWaveException("Wave data starts beyond the end of the stream.");
             }
-            if (waveStream.CanSeek)
+            if (dataChunkSize == uint.MaxValue && remaining > uint.MaxValue)
             {
-                waveStream.Seek(chunkSize, SeekOrigin.Current);
+                throw new NotSupportedWaveException("Wave data exceeds the RIFF size limit.");
             }
-            else
+            if (dataChunkSize == uint.MaxValue || (options.AllowLessSamples && dataChunkSize > remaining))
             {
-                var restOfChunk = new byte[chunkSize];
-                await ReadBytesAsync(restOfChunk, 0, chunkSize);
+                dataChunkSize = (uint)remaining;
             }
-
-            actualRead = await ReadBytesAsync(buffer, 0, 8);
-
-            if (actualRead != 8)
+            else if (dataChunkSize > remaining)
             {
-                throw new CorruptedWaveException("Invalid wave chunk size.");
+                throw new CorruptedWaveException("Wave data chunk exceeds the remaining stream length.");
             }
         }
-
-        dataChunkSize = BitConverter.ToUInt32(buffer, 4);
-        // if the data chunk is not specified, it means the wave was constructed on the fly
-        // and we need to read until the end of the stream
-        if (dataChunkSize == uint.MaxValue)
+        else if (dataChunkSize == uint.MaxValue)
         {
-            dataChunkSize = (uint)(waveStream.Length - waveStream.Position);
+            throw new NotSupportedWaveException("An unspecified data size requires a seekable wave stream.");
         }
 
-        dataChunkPosition = waveStream.Position;
+        dataChunkPosition = waveStream.CanSeek ? waveStream.Position : headerBytes;
         isInitialized = true;
     }
 }
