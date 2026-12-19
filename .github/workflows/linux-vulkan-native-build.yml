@@ -10,11 +10,17 @@ on:
       BuildConfig:
         required: true
         type: string
-        default: "Release"
 
 jobs:
   native-build:
-    runs-on: ubuntu-22.04
+    strategy:
+      matrix:
+        include:
+          - arch: x64
+            runner: ubuntu-22.04
+          - arch: arm64
+            runner: ubuntu-24.04-arm
+    runs-on: ${{ matrix.runner }}
 
     steps:
       - uses: actions/checkout@v6
@@ -26,57 +32,54 @@ jobs:
         with:
           configuration: ${{ inputs.BuildConfig || 'Release' }}
 
-      - name: Install aarch64-linux-gnu-gcc
-        run: sudo apt-get update && sudo apt-get install -y gcc-aarch64-linux-gnu && sudo apt-get install -y g++-aarch64-linux-gnu
-
-      - name: Install gcc-arm-linux-gnueabihf
-        run: sudo apt-get update && sudo apt-get install -y gcc-arm-linux-gnueabihf && sudo apt-get install -y g++-arm-linux-gnueabihf
+      - name: Install Vulkan build dependencies
+        if: matrix.arch == 'arm64'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y glslc libvulkan-dev spirv-headers
 
       - name: Install Vulkan SDK
+        if: matrix.arch == 'x64'
         run: |
           VULKAN_VERSION="1.4.321.1"
 
-          echo "Installing Vulkan SDK $VULKAN_VERSION..."
+          archive="vulkansdk-linux-x86_64-$VULKAN_VERSION.tar.xz"
+          wget -q "https://sdk.lunarg.com/sdk/download/$VULKAN_VERSION/linux/$archive"
+          mkdir -p "$HOME/vulkan-sdk"
+          tar -xf "$archive" -C "$HOME/vulkan-sdk"
 
-          # Download and install Vulkan SDK
-          wget -q https://sdk.lunarg.com/sdk/download/$VULKAN_VERSION/linux/vulkansdk-linux-x86_64-$VULKAN_VERSION.tar.xz
+          sdk="$HOME/vulkan-sdk/$VULKAN_VERSION/x86_64"
+          {
+            echo "VULKAN_SDK=$sdk"
+            echo "LD_LIBRARY_PATH=$sdk/lib:$LD_LIBRARY_PATH"
+          } >> "$GITHUB_ENV"
+          echo "$sdk/bin" >> "$GITHUB_PATH"
 
-          # Extract to a temporary directory
-          mkdir -p $HOME/vulkan-sdk
-          tar -xf vulkansdk-linux-x86_64-$VULKAN_VERSION.tar.xz -C $HOME/vulkan-sdk
+      - name: Verify shader compiler
+        run: glslc --version
 
-          # Set up environment variables
-          VULKAN_SDK_PATH="$HOME/vulkan-sdk/$VULKAN_VERSION/x86_64"
-
-          echo "VULKAN_SDK=$VULKAN_SDK_PATH" >> $GITHUB_ENV
-          echo "VK_SDK_PATH=$VULKAN_SDK_PATH" >> $GITHUB_ENV
-          echo "PATH=$VULKAN_SDK_PATH/bin:$PATH" >> $GITHUB_ENV
-          echo "$VULKAN_SDK_PATH/bin" >> $GITHUB_PATH
-          echo "LD_LIBRARY_PATH=$VULKAN_SDK_PATH/lib:$LD_LIBRARY_PATH" >> $GITHUB_ENV
-
-          echo "Vulkan SDK installed at: $VULKAN_SDK_PATH"
-
-      - name: Verify Vulkan SDK
-        run: |
-          echo "Verifying Vulkan SDK installation..."
-          echo "VULKAN_SDK: $VULKAN_SDK"
-
-          if [ -f "$VULKAN_SDK/bin/glslc" ]; then
-            echo "glslc found at: $VULKAN_SDK/bin/glslc"
-            $VULKAN_SDK/bin/glslc --version
-          else
-            echo "ERROR: glslc not found!"
-            exit 1
-          fi
-
-      - name: Run linux
+      - name: Build Linux Vulkan runtimes
+        env:
+          CMAKE_BUILD_PARALLEL_LEVEL: 4
         run: |
           make linux_vulkan BUILD_TYPE="$BUILD_CONFIG"
           make linux_vulkan ENGINE=parakeet BUILD_TYPE="$BUILD_CONFIG"
 
+      - name: Check that both Vulkan runtimes load
+        shell: python
+        run: |
+          from ctypes import CDLL
+          from pathlib import Path
+
+          for engine, suffix in (("whisper", ""), ("parakeet", ".Parakeet")):
+              directory = Path(f"runtimes/Whisper.net.Runtime{suffix}.Vulkan/linux-${{ matrix.arch }}")
+              for prefix in ("ggml-base-", "ggml-cpu-", "ggml-vulkan-", "ggml-", ""):
+                  CDLL(str(directory / f"lib{prefix}{engine}.so"))
+
       - name: Upload Linux Vulkan Build Artifacts
         uses: actions/upload-artifact@v6
         with:
-          name: linux-vulkan-build
-          path: "runtimes/Whisper.net.Run*/linux-*/*"
+          name: linux-vulkan-${{ matrix.arch }}-build
+          path: "runtimes/Whisper.net.Runtime*.Vulkan/linux-${{ matrix.arch }}/*.so"
+          if-no-files-found: error
           retention-days: 7

@@ -57,7 +57,9 @@ linux_cuda: linux_x64_cuda
 
 linux_cuda12: linux_x64_cuda12
 
-linux_vulkan: linux_x64_vulkan
+# Vulkan shaders and libraries are built natively on each Linux runner.
+VULKAN_HOST_ARCH := $(subst x86_64,x64,$(subst aarch64,arm64,$(shell uname -m)))
+linux_vulkan: linux_$(VULKAN_HOST_ARCH)_vulkan
 
 copy_metal:
 	mkdir -p runtimes/$(RUNTIME_PACKAGE).Metal/kernels
@@ -167,19 +169,20 @@ linux_x64_openvino:
 	cp build/linux-x64-openvino/bin/libggml-base-$(ENGINE).so ./runtimes/$(RUNTIME_PACKAGE).OpenVino/linux-x64/libggml-base-$(ENGINE).so
 	cp build/linux-x64-openvino/bin/libggml-cpu-$(ENGINE).so ./runtimes/$(RUNTIME_PACKAGE).OpenVino/linux-x64/libggml-cpu-$(ENGINE).so
 
-linux_x64_vulkan:
-	rm -rf build/linux-x64-vulkan
-	echo "Path is: `$(PATH)`"
-	cmake $(ENGINE_PARAMETERS) -S . -B build/linux-x64-vulkan -DGGML_VULKAN=ON -DVulkan_INCLUDE_DIR="$(VULKAN_SDK)/include" -DVulkan_LIBRARY="$(VULKAN_SDK)/lib/libvulkan.so" $(AVX_SUPPORT)
-	cmake --build build/linux-x64-vulkan --config $(BUILD_TYPE)
-	mkdir -p runtimes/$(RUNTIME_PACKAGE).Vulkan/linux-x64
-	echo 'LDD VERSION'
-	ldd --version
-	cp build/linux-x64-vulkan/bin/lib$(ENGINE).so ./runtimes/$(RUNTIME_PACKAGE).Vulkan/linux-x64/lib$(ENGINE).so
-	cp build/linux-x64-vulkan/bin/libggml-$(ENGINE).so ./runtimes/$(RUNTIME_PACKAGE).Vulkan/linux-x64/libggml-$(ENGINE).so
-	cp build/linux-x64-vulkan/bin/libggml-base-$(ENGINE).so ./runtimes/$(RUNTIME_PACKAGE).Vulkan/linux-x64/libggml-base-$(ENGINE).so
-	cp build/linux-x64-vulkan/bin/libggml-cpu-$(ENGINE).so ./runtimes/$(RUNTIME_PACKAGE).Vulkan/linux-x64/libggml-cpu-$(ENGINE).so
-	cp build/linux-x64-vulkan/bin/libggml-vulkan-$(ENGINE).so ./runtimes/$(RUNTIME_PACKAGE).Vulkan/linux-x64/libggml-vulkan-$(ENGINE).so
+linux_x64_vulkan: VULKAN_FLAGS = $(AVX_SUPPORT)
+linux_arm64_vulkan: VULKAN_FLAGS = -DGGML_NATIVE=OFF
+linux_x64_vulkan linux_arm64_vulkan: linux_%_vulkan:
+	@test "$(VULKAN_HOST_ARCH)" = "$*" || { echo "Linux Vulkan builds require a native $* host"; exit 1; }
+	rm -rf build/linux-$*-vulkan
+	cmake $(ENGINE_PARAMETERS) $(CMAKE_PARAMETERS) -S . -B build/linux-$*-vulkan -DGGML_VULKAN=ON $(VULKAN_FLAGS)
+	cmake --build build/linux-$*-vulkan --config $(BUILD_TYPE) --target $(ENGINE)
+	mkdir -p runtimes/$(RUNTIME_PACKAGE).Vulkan/linux-$*
+	cp build/linux-$*-vulkan/bin/lib$(ENGINE).so \
+	   build/linux-$*-vulkan/bin/libggml-$(ENGINE).so \
+	   build/linux-$*-vulkan/bin/libggml-base-$(ENGINE).so \
+	   build/linux-$*-vulkan/bin/libggml-cpu-$(ENGINE).so \
+	   build/linux-$*-vulkan/bin/libggml-vulkan-$(ENGINE).so \
+	   runtimes/$(RUNTIME_PACKAGE).Vulkan/linux-$*
 
 macos_x64:
 	rm -rf build/macos-x64
