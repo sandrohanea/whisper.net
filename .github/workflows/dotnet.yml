@@ -35,13 +35,6 @@ jobs:
       - name: Restore dependencies
         run: dotnet restore ./Whisper.net.slnx
 
-      # The macOS tracer misses .NET 11 compiler invocations. Analyze C# sources directly.
-      - name: Initialize CodeQL
-        uses: github/codeql-action/init@v4
-        with:
-          languages: csharp
-          build-mode: none
-
       - name: Build
         run: dotnet build ./Whisper.net.slnx --no-restore -warnaserror
 
@@ -67,11 +60,6 @@ jobs:
           name: Whisper.net MacOs Test Results
           path: ./**/*.trx
           reporter: dotnet-trx
-
-      - name: Perform CodeQL Analysis
-        uses: github/codeql-action/analyze@v4
-        with:
-          category: "/language:csharp"
 
       - name: Upload trx files
         uses: actions/upload-artifact@v6
@@ -176,13 +164,20 @@ jobs:
       - name: Restore dependencies
         run: dotnet restore ./Whisper.net.slnx
 
+      - name: Initialize CodeQL
+        uses: github/codeql-action/init@v4
+        with:
+          languages: csharp
+          build-mode: manual
+
+      # Keep compilation in processes started under CodeQL tracing.
+      - name: Build
+        run: dotnet build ./Whisper.net.slnx --no-restore --disable-build-servers -warnaserror
+
       - name: Run Dependency Checker
         run: |
-          dotnet run --project ./tools/WhisperNetDependencyChecker/WhisperNetDependencyChecker.csproj
-          dotnet run --project ./tools/WhisperNetDependencyChecker/WhisperNetDependencyChecker.csproj -- Cpu Parakeet
-
-      - name: Build
-        run: dotnet build ./Whisper.net.slnx --no-restore -warnaserror
+          dotnet run --no-build --project ./tools/WhisperNetDependencyChecker/WhisperNetDependencyChecker.csproj
+          dotnet run --no-build --project ./tools/WhisperNetDependencyChecker/WhisperNetDependencyChecker.csproj -- Cpu Parakeet
 
       - name: Test
         run: |
@@ -211,3 +206,8 @@ jobs:
           name: test-results-linux
           path: ./**/*.trx
           retention-days: 7
+
+      - name: Perform CodeQL Analysis
+        uses: github/codeql-action/analyze@v4
+        with:
+          category: "/language:csharp"
