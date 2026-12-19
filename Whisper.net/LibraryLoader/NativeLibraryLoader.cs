@@ -4,9 +4,6 @@ using Whisper.net.Internals.Native.Implementations;
 using Whisper.net.Logger;
 
 #if !IOS && !MACCATALYST && !TVOS && !ANDROID
-#if !NETSTANDARD
-using System.Runtime.Intrinsics.X86;
-#endif
 using System.Runtime.InteropServices;
 #endif
 
@@ -129,17 +126,9 @@ public static class NativeLibraryLoader
                 $"Runtime {runtimeSelection.RuntimeLibraryOrder[0]} was forced. Automatic runtime compatibility checks will be bypassed.");
         }
 
-        var availableRuntimes = GetRuntimePaths(architecture, platform, runtimeSelection.RuntimeLibraryOrder).ToList();
-        var availableRuntimeTypes = availableRuntimes.Select(x => x.RuntimeLibrary).ToList();
-
+        var availableRuntimes = GetSupportedRuntimePaths(WhisperModelFamily.Whisper, architecture, platform, runtimeSelection);
         foreach (var (runtimePath, runtimeLibrary) in availableRuntimes)
         {
-            if (!runtimeSelection.BypassCompatibilityChecks
-                && !IsRuntimeSupported(runtimeLibrary, platform, architecture, availableRuntimeTypes, runtimeSelection.RuntimeLibraryOrder))
-            {
-                continue;
-            }
-
             var whisperPath = GetLibraryPath(platform, "whisper", runtimePath);
             if (!File.Exists(whisperPath))
             {
@@ -257,25 +246,9 @@ public static class NativeLibraryLoader
         }
 
         string? lastError = null;
-        var availableRuntimes = GetParakeetRuntimePaths(
-            architecture,
-            platform,
-            runtimeSelection.RuntimeLibraryOrder).ToList();
-        var availableRuntimeTypes = availableRuntimes.Select(x => x.RuntimeLibrary).ToList();
-
+        var availableRuntimes = GetSupportedRuntimePaths(WhisperModelFamily.Parakeet, architecture, platform, runtimeSelection);
         foreach (var (runtimePath, runtimeLibrary) in availableRuntimes)
         {
-            if (!runtimeSelection.BypassCompatibilityChecks
-                && !IsRuntimeSupported(
-                    runtimeLibrary,
-                    platform,
-                    architecture,
-                    availableRuntimeTypes,
-                    runtimeSelection.RuntimeLibraryOrder))
-            {
-                continue;
-            }
-
             var parakeetPath = GetLibraryPath(platform, "parakeet", runtimePath);
             if (!File.Exists(parakeetPath))
             {
@@ -352,25 +325,50 @@ public static class NativeLibraryLoader
         return Path.Combine(runtimePath, libraryFileName);
     }
 
-    private static bool IsRuntimeSupported(RuntimeLibrary runtime, string platform, string architecture,
-        List<RuntimeLibrary> runtimeLibraries, IReadOnlyList<RuntimeLibrary> configuredRuntimeOrder)
+    private static IEnumerable<(string RuntimePath, RuntimeLibrary RuntimeLibrary)> GetSupportedRuntimePaths(
+        WhisperModelFamily modelFamily,
+        string architecture,
+        string platform,
+        RuntimeLibrarySelection selection)
+    {
+        var paths = GetRuntimePaths(modelFamily, architecture, platform, selection.RuntimeLibraryOrder).ToList();
+        if (selection.BypassCompatibilityChecks)
+        {
+            return paths;
+        }
+
+        // Check each runtime only when we reach it, but consider all installed fallback runtimes.
+        var available = paths.Select(path => path.RuntimeLibrary).ToList();
+        return paths.Where(path => IsRuntimeSupported(
+            modelFamily, path.RuntimeLibrary, platform, architecture, available, selection.RuntimeLibraryOrder));
+    }
+
+    private static bool IsRuntimeSupported(
+        WhisperModelFamily modelFamily,
+        RuntimeLibrary runtime,
+        string platform,
+        string architecture,
+        List<RuntimeLibrary> runtimeLibraries,
+        IReadOnlyList<RuntimeLibrary> configuredRuntimeOrder)
     {
         WhisperLogger.Log(WhisperLogLevel.Debug,
             $"Checking if runtime {runtime} is supported on the platform: {platform}");
 #if !NETSTANDARD
-        // If AVX is not supported, we can't use CPU runtime on Windows and linux (we should use noavx runtime instead).
         if (runtime == RuntimeLibrary.Cpu
             && (platform == "win" || platform == "linux")
             && (architecture == "x86" || architecture == "x64")
-            && (!Avx.IsSupported || !Avx2.IsSupported || !Fma.IsSupported))
+            && !CpuFeatures.SupportsAvxRuntime())
         {
-            WhisperLogger.Log(WhisperLogLevel.Debug, $"No AVX, AVX2 or Fma support is identified on this host. AVX: {Avx.IsSupported} AVX2: {Avx2.IsSupported} FMA: {Fma.IsSupported}");
-            // If noavx runtime is not available, we should throw an exception, because we can't use CPU runtime without AVX support.
+            const string message = "Could not verify AVX, AVX2, FMA and F16C support for the CPU runtime.";
+            WhisperLogger.Log(WhisperLogLevel.Debug, message);
             if (!runtimeLibraries.Contains(RuntimeLibrary.CpuNoAvx))
             {
-                throw new PlatformNotSupportedException("AVX is not supported on this platform, and noavx runtime is not available." +
-                    " Install Whisper.net.Runtime.NoAvx for support on this platform.");
+                var package = modelFamily == WhisperModelFamily.Parakeet
+                    ? "Whisper.net.Runtime.Parakeet.NoAvx"
+                    : "Whisper.net.Runtime.NoAvx";
+                throw new PlatformNotSupportedException($"{message} Install {package} to use the CPU without AVX.");
             }
+
             return false;
         }
 #endif
@@ -399,64 +397,37 @@ public static class NativeLibraryLoader
         return true;
     }
 
-    private static IEnumerable<(string RuntimePath, RuntimeLibrary RuntimeLibrary)> GetParakeetRuntimePaths(
+    private static IEnumerable<(string RuntimePath, RuntimeLibrary RuntimeLibrary)> GetRuntimePaths(
+        WhisperModelFamily modelFamily,
         string architecture,
         string platform,
         IReadOnlyList<RuntimeLibrary> runtimeLibraryOrder)
     {
-        var assemblyLocation = typeof(NativeLibraryLoader).Assembly.Location;
-        var assemblySearchPaths = new[]
+        var libraryPath = modelFamily == WhisperModelFamily.Parakeet
+            ? RuntimeOptions.ParakeetLibraryPath
+            : RuntimeOptions.LibraryPath;
+        var searchPaths = new[]
         {
-            GetSafeDirectoryName(RuntimeOptions.ParakeetLibraryPath),
+            GetSafeDirectoryName(libraryPath),
             AppDomain.CurrentDomain.RelativeSearchPath,
-            AppDomain.CurrentDomain.BaseDirectory,
-            GetSafeDirectoryName(assemblyLocation),
+            AppContext.BaseDirectory,
+#if NETSTANDARD
+            // .NET Framework and Mono can load the assembly outside the application directory.
+            GetSafeDirectoryName(typeof(NativeLibraryLoader).Assembly.Location),
+#endif
             GetSafeDirectoryName(Environment.GetCommandLineArgs().FirstOrDefault()),
-        }.Where(it => !string.IsNullOrEmpty(it)).Distinct();
+        }.Where(path => !string.IsNullOrEmpty(path))
+            .Distinct()
+            .Select(path => Path.Combine(path!, "runtimes"))
+            .ToArray();
 
         foreach (var library in runtimeLibraryOrder)
         {
-            foreach (var assemblySearchPath in assemblySearchPaths)
+            foreach (var runtimesPath in searchPaths)
             {
-                var runtimesPath = string.IsNullOrEmpty(assemblySearchPath)
-                    ? "runtimes"
-                    : Path.Combine(assemblySearchPath, "runtimes");
                 var runtimePath = RuntimePathResolver.GetRuntimePath(
                     runtimesPath,
-                    WhisperModelFamily.Parakeet,
-                    library,
-                    platform,
-                    architecture);
-                if (Directory.Exists(runtimePath))
-                {
-                    yield return (runtimePath, library);
-                }
-            }
-        }
-    }
-
-    private static IEnumerable<(string RuntimePath, RuntimeLibrary RuntimeLibrary)> GetRuntimePaths(string architecture,
-        string platform, IReadOnlyList<RuntimeLibrary> runtimeLibraryOrder)
-    {
-        var assemblyLocation = typeof(NativeLibraryLoader).Assembly.Location;
-        // NetFramework and Mono will crash if we try to get the directory of an empty string.
-        var assemblySearchPaths = new[]
-        {
-            GetSafeDirectoryName(RuntimeOptions.LibraryPath), AppDomain.CurrentDomain.RelativeSearchPath,
-            AppDomain.CurrentDomain.BaseDirectory, GetSafeDirectoryName(assemblyLocation),
-            GetSafeDirectoryName(Environment.GetCommandLineArgs().FirstOrDefault()),
-        }.Where(it => !string.IsNullOrEmpty(it)).Distinct();
-
-        foreach (var library in runtimeLibraryOrder)
-        {
-            foreach (var assemblySearchPath in assemblySearchPaths)
-            {
-                var runtimesPath = string.IsNullOrEmpty(assemblySearchPath)
-                    ? "runtimes"
-                    : Path.Combine(assemblySearchPath, "runtimes");
-                var runtimePath = RuntimePathResolver.GetRuntimePath(
-                    runtimesPath,
-                    WhisperModelFamily.Whisper,
+                    modelFamily,
                     library,
                     platform,
                     architecture);

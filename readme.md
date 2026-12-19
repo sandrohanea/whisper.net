@@ -180,11 +180,13 @@ Contains the native whisper.cpp library with Vulkan support enabled.
 #### Pre-requisites
 
 - Everything from Whisper.net.Runtime pre-requisites
-- [Vulkan Toolkit (>= 1.4.321.1)](https://vulkan.lunarg.com/sdk/home)]
+- A Vulkan-capable GPU and driver. On Linux, install the Vulkan loader (`libvulkan1` on Ubuntu).
+- The Linux ARM64 build requires glibc 2.38 or newer and a version of libstdc++ that provides `GLIBCXX_3.4.32` (available on Ubuntu 24.04).
 
 #### Supported Platforms
 
 - Windows x64
+- Linux x64, ARM64
 
 ### Parakeet runtimes
 
@@ -224,7 +226,7 @@ The following order of priority will be used by default:
 
 1. `Whisper.net.Runtime.Cuda` (NVidia devices with CUDA 13 drivers installed)
 2. `Whisper.net.Runtime.Cuda12` (NVidia devices with CUDA 12 drivers installed)
-3. `Whisper.net.Runtime.Vulkan` (Windows x64 with Vulkan installed)
+3. `Whisper.net.Runtime.Vulkan` (Windows x64, Linux x64 and ARM64 with Vulkan installed)
 4. `Whisper.net.Runtime.CoreML` (Apple devices)
 5. `Whisper.net.Runtime.OpenVino` (Intel devices)
 6. `Whisper.net.Runtime` (CPU inference)
@@ -264,7 +266,15 @@ RuntimeOptions.ForcedParakeetRuntimeLibrary = RuntimeLibrary.Cpu;
 
 Set `ForcedRuntimeLibrary` before creating any `WhisperFactory`. Only the specified runtime will be considered; native library path resolution and loading will still occur normally, but automatic checks such as CPU instruction-set and CUDA availability detection will be skipped. The application is responsible for ensuring the selected runtime is compatible. Forcing an incompatible runtime can cause native library loading failures or process crashes due to unsupported CPU instructions.
 
-This override can also be used by Native AOT applications that perform their own runtime hardware detection, without raising the managed application's instruction-set baseline.
+### Native AOT and single-file publishing
+
+Keep the published `runtimes` directory beside the executable. Whisper and Parakeet look for their native libraries relative to `AppContext.BaseDirectory`, even when the managed assemblies are bundled.
+
+If a host loads Whisper.net from a separate plugin directory, set `RuntimeOptions.LibraryPath` or `RuntimeOptions.ParakeetLibraryPath` before the first call to `WhisperFactory`. The loader also searches for a `runtimes` directory beside the specified file.
+
+On Windows and Linux x64, Native AOT can report AVX intrinsics as unavailable because of the managed application's instruction-set baseline. In that case the loader checks the CPU and operating system directly. You can keep the default baseline and automatic runtime selection.
+
+If support cannot be verified (for example, when a Linux container restricts access to `/proc/cpuinfo`), install `Whisper.net.Runtime.NoAvx` or `Whisper.net.Runtime.Parakeet.NoAvx` alongside the corresponding CPU package for automatic fallback.
 
 ### Pluggable native runtimes
 - Whisper.net can run with any compatible compilation of the native whisper.cpp libraries; the package Whisper.net.Runtime is just one of the possible builds we publish.

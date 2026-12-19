@@ -8,7 +8,8 @@ namespace Whisper.net.Wave;
 public sealed class WaveParserOptions
 {
     /// <summary>
-    /// Allows reading truncated wave files without throwing <see cref="CorruptedWaveException"/>.
+    /// Returns only complete frames when the audio data is shorter than declared.
+    /// Truncated headers still throw <see cref="CorruptedWaveException"/>.
     /// </summary>
     public bool AllowLessSamples { get; set; }
 }

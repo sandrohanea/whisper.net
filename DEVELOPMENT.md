@@ -140,6 +140,12 @@ Compiling the Apple libraries requires a Mac with Xcode installed.
 
 Prereqs: gcc/g++/make (build-essential), CMake, Ninja (optional). TODO: Add apt/yum/pacman examples.
 
+#### Linux Vulkan runtimes
+
+Run `make linux_vulkan` on a Linux x64 or ARM64 host to build Whisper for that architecture. Use `make linux_vulkan ENGINE=parakeet` for Parakeet.
+
+On Ubuntu 24.04 ARM64, install `glslc`, `libvulkan-dev` and `spirv-headers` in addition to the Linux build tools. The x64 workflow uses the LunarG Vulkan SDK.
+
 #### Linux CUDA runtimes
 
 - `make linux_cuda` builds the CUDA 13 artifacts used by `Whisper.net.Runtime.Cuda` (requires CUDA Toolkit 13.0.1 or a compatible CUDA 13 toolchain to be installed on the host).

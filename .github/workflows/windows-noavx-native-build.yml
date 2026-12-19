@@ -20,6 +20,11 @@ jobs:
       - uses: actions/checkout@v6
         with:
           submodules: true
+          persist-credentials: false
+
+      - uses: ./.github/actions/build-config
+        with:
+          configuration: ${{ inputs.BuildConfig || 'Release' }}
 
       - name: Install Ninja
         id: install_ninja
@@ -29,10 +34,10 @@ jobs:
       - name: Run Build
         run: |
           Import-Module ./windows-scripts.ps1
-          BuildWindows -Arch "x64" -Configuration ${{ inputs.BuildConfig }}  -NoAvx $true
-          BuildWindows -Arch "x86" -Configuration ${{ inputs.BuildConfig }}  -NoAvx $true
-          BuildWindows -Arch "x64" -Configuration ${{ inputs.BuildConfig }} -NoAvx $true -Engine "Parakeet"
-          BuildWindows -Arch "x86" -Configuration ${{ inputs.BuildConfig }} -NoAvx $true -Engine "Parakeet"
+          BuildWindows -Arch "x64" -Configuration $env:BUILD_CONFIG  -NoAvx $true
+          BuildWindows -Arch "x86" -Configuration $env:BUILD_CONFIG  -NoAvx $true
+          BuildWindows -Arch "x64" -Configuration $env:BUILD_CONFIG -NoAvx $true -Engine "Parakeet"
+          BuildWindows -Arch "x86" -Configuration $env:BUILD_CONFIG -NoAvx $true -Engine "Parakeet"
         shell: pwsh
 
       - name: Upload Windows NoAvx Build Artifacts

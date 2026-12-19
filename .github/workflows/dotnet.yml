@@ -55,6 +55,11 @@ jobs:
           export WHISPER_TEST_MODEL_PATH="$(cd ./runtimes && pwd)"
           dotnet test ./Whisper.net.slnx --no-build --logger "trx"
 
+      - name: Publish and run Native AOT smoke test
+        run: |
+          dotnet publish ./tests/Whisper.net.Tests.NativeAot -c Release -r osx-arm64 -o ./test-results/aot
+          ./test-results/aot/Whisper.net.Tests.NativeAot
+
       - name: Test Reporter
         uses: dorny/test-reporter@a43b3a5f7366b97d083190328d2c652e1a8b6aa2
         if: success() || failure() # run this step even if previous step failed
@@ -120,6 +125,11 @@ jobs:
           $env:WHISPER_TEST_MODEL_PATH = (Resolve-Path "./runtimes").Path
           dotnet test ./Whisper.net.slnx --no-build --logger "trx"
 
+      - name: Publish and run Native AOT smoke test
+        run: |
+          dotnet publish ./tests/Whisper.net.Tests.NativeAot -c Release -r win-x64 -o ./test-results/aot
+          ./test-results/aot/Whisper.net.Tests.NativeAot.exe
+
       - name: Test Reporter
         uses: dorny/test-reporter@a43b3a5f7366b97d083190328d2c652e1a8b6aa2
         if: success() || failure() # run this step even if previous step failed
@@ -180,6 +190,11 @@ jobs:
           export PARAKEET_SYNTHETIC_TEST_MODEL_PATH="$(cd ./whisper.cpp/models && pwd)/for-tests-ggml-parakeet-tdt.bin"
           export PARAKEET_TEST_MODEL_PATH="$(cd ./runtimes && pwd)/ggml-parakeet-tdt-0.6b-v3-q4_0.bin"
           dotnet test ./Whisper.net.slnx --no-build --logger "trx"
+
+      - name: Publish and run Native AOT smoke test
+        run: |
+          dotnet publish ./tests/Whisper.net.Tests.NativeAot -c Release -r linux-x64 -o ./test-results/aot
+          ./test-results/aot/Whisper.net.Tests.NativeAot ./whisper.cpp/models
 
       - name: Test Reporter
         uses: dorny/test-reporter@a43b3a5f7366b97d083190328d2c652e1a8b6aa2

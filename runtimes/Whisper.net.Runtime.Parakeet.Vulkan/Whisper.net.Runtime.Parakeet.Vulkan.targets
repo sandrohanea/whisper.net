@@ -33,35 +33,11 @@
     </None>
   </ItemGroup>
   <ItemGroup>
-    <None Visible="false" Include="$(MSBuildThisFileDirectory)linux-x64\libparakeet.so" Condition="Exists('$(MSBuildThisFileDirectory)linux-x64\libparakeet.so')">
+    <None Visible="false" Include="$(MSBuildThisFileDirectory)**/lib*.so">
       <Pack>true</Pack>
       <PackageCopyToOutput>true</PackageCopyToOutput>
       <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
-      <TargetPath>runtimes/parakeet/vulkan/linux-x64/libparakeet.so</TargetPath>
-    </None>
-    <None Visible="false" Include="$(MSBuildThisFileDirectory)linux-x64\libggml-parakeet.so" Condition="Exists('$(MSBuildThisFileDirectory)linux-x64\libggml-parakeet.so')">
-      <Pack>true</Pack>
-      <PackageCopyToOutput>true</PackageCopyToOutput>
-      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
-      <TargetPath>runtimes/parakeet/vulkan/linux-x64/libggml-parakeet.so</TargetPath>
-    </None>
-    <None Visible="false" Include="$(MSBuildThisFileDirectory)linux-x64\libggml-base-parakeet.so" Condition="Exists('$(MSBuildThisFileDirectory)linux-x64\libggml-base-parakeet.so')">
-      <Pack>true</Pack>
-      <PackageCopyToOutput>true</PackageCopyToOutput>
-      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
-      <TargetPath>runtimes/parakeet/vulkan/linux-x64/libggml-base-parakeet.so</TargetPath>
-    </None>
-    <None Visible="false" Include="$(MSBuildThisFileDirectory)linux-x64\libggml-cpu-parakeet.so" Condition="Exists('$(MSBuildThisFileDirectory)linux-x64\libggml-cpu-parakeet.so')">
-      <Pack>true</Pack>
-      <PackageCopyToOutput>true</PackageCopyToOutput>
-      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
-      <TargetPath>runtimes/parakeet/vulkan/linux-x64/libggml-cpu-parakeet.so</TargetPath>
-    </None>
-    <None Visible="false" Include="$(MSBuildThisFileDirectory)linux-x64\libggml-vulkan-parakeet.so" Condition="Exists('$(MSBuildThisFileDirectory)linux-x64\libggml-vulkan-parakeet.so')">
-      <Pack>true</Pack>
-      <PackageCopyToOutput>true</PackageCopyToOutput>
-      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
-      <TargetPath>runtimes/parakeet/vulkan/linux-x64/libggml-vulkan-parakeet.so</TargetPath>
+      <TargetPath>runtimes/parakeet/vulkan/%(RecursiveDir)%(Filename)%(Extension)</TargetPath>
     </None>
   </ItemGroup>
 </Project>
