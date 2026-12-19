@@ -35,16 +35,15 @@ jobs:
       - name: Restore dependencies
         run: dotnet restore ./Whisper.net.slnx
 
-      # Initializes the CodeQL tools for scanning.
+      # The macOS tracer misses .NET 11 compiler invocations. Analyze C# sources directly.
       - name: Initialize CodeQL
         uses: github/codeql-action/init@v4
         with:
           languages: csharp
-          build-mode: manual
+          build-mode: none
 
-      # Keep compilation in processes started under CodeQL tracing.
       - name: Build
-        run: dotnet build ./Whisper.net.slnx --no-restore --disable-build-servers -warnaserror
+        run: dotnet build ./Whisper.net.slnx --no-restore -warnaserror
 
       - name: Run Dependency Checker
         run: |
