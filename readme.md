@@ -21,7 +21,7 @@ To install Whisper.net with all the available runtimes, run the following comman
 Or add a package reference in your `.csproj` file:
 
 ```
-    <PackageReference Include="Whisper.net.AllRuntimes" Version="1.9.1" />
+    <PackageReference Include="Whisper.net.AllRuntimes" Version="1.9.6" />
 ```
 
 `Whisper.net` is the main package that contains the core functionality but does not include any runtimes. `Whisper.net.AllRuntimes` includes all available Whisper and Parakeet runtimes, including CUDA 13 and CUDA 12 GPU builds.
@@ -35,10 +35,10 @@ Whisper.net targets .NET 10, .NET 11, and .NET Standard 2.0. The NuGet package a
 To install a specific runtime, you can install them individually and combine them as needed. For example, to install the CPU runtime, add the following package references:
 
 ```
-    <PackageReference Include="Whisper.net" Version="1.9.1" />
+    <PackageReference Include="Whisper.net" Version="1.9.6" />
 ```
 ```
-    <PackageReference Include="Whisper.net.Runtime" Version="1.9.1" />
+    <PackageReference Include="Whisper.net.Runtime" Version="1.9.6" />
 ```
 
 ## GPT for Whisper
@@ -234,7 +234,7 @@ The following order of priority will be used by default:
 
 The loader automatically probes the CUDA runtimes in this order and validates the installed driver via `cudaRuntimeGetVersion`, so machines with only CUDA 12 drivers will transparently fall back to `Whisper.net.Runtime.Cuda12`.
 
-To change the preferred runtime order, set `RuntimeLibraryOrder` on `RuntimeOptions`:
+Set `RuntimeOptions.RuntimeLibraryOrder` before the first call to `WhisperFactory`. Whisper.net caches the loaded runtime. Resetting `RuntimeOptions.LoadedLibrary` does not clear that cache. To switch backends on Windows, use a separate process because [unloading and reloading GGML can crash the process](https://github.com/sandrohanea/whisper.net/issues/575).
 
 ```csharp
 RuntimeOptions.RuntimeLibraryOrder =
@@ -285,9 +285,7 @@ If support cannot be verified (for example, when a Linux container restricts acc
 
 Whisper.net follows semantic versioning.
 
-Starting from version `1.8.0`, Whisper.net does not follow the same versioning scheme as `whisper.cpp`, which creates releases based on specific commits in their `master` branch (e.g., b2254, b2255).
-
-To track the `whisper.cpp` version used in a specific Whisper.net release, you can check the `whisper.cpp` submodule. The commit hash for the tag associated with the release will indicate the corresponding `whisper.cpp` version.
+Whisper.net `1.9.6` ships native runtimes built from [whisper.cpp v1.9.6](https://github.com/ggml-org/whisper.cpp/tree/96ec4d9823e9d0211944172da35f9f29134af990). Version numbers can differ between the projects. To find the exact native revision for any Whisper.net release, check the `whisper.cpp` submodule at that release's tag.
 
 ## Ggml Models
 

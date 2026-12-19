@@ -241,9 +241,19 @@ function PackAll([Parameter(Mandatory = $true)] [string]$Version) {
         $targetFile = $_
         $targetXml = [xml](Get-Content $targetFile.FullName -Raw)
         $targetXml.SelectNodes("//*[@Include]") | ForEach-Object {
-            $assetPath = $_.Include.Replace('$(MSBuildThisFileDirectory)', "$($targetFile.DirectoryName)/")
-            if (-not (Test-Path $assetPath -PathType Leaf)) {
-                throw "Missing Parakeet runtime asset '$assetPath' referenced by '$($targetFile.FullName)'."
+            # MSBuild allows multiple recursive globs in one Include (e.g. Metal shaders and headers).
+            foreach ($include in $_.Include.Split(';')) {
+                $relativePath = $include.Replace('$(MSBuildThisFileDirectory)', '')
+                if ($relativePath.StartsWith('**/')) {
+                    $filter = $relativePath.Substring(3)
+                    $found = Get-ChildItem -LiteralPath $targetFile.DirectoryName -Recurse -File -Filter $filter |
+                        Select-Object -First 1
+                } else {
+                    $found = Test-Path -LiteralPath (Join-Path $targetFile.DirectoryName $relativePath) -PathType Leaf
+                }
+                if (-not $found) {
+                    throw "Missing Parakeet runtime asset '$relativePath' referenced by '$($targetFile.FullName)'."
+                }
             }
         }
     }
