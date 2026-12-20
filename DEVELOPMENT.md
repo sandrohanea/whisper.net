@@ -47,6 +47,10 @@ Native runtime usage during development
 and their eight dependencies, run `pwsh -File tools/PackCuda12/Pack.ps1 -Version 1.9.6`
 with the desired version and native builds in `runtimes/`. Run
 `pwsh -File tools/PackCuda12/Test.ps1 -Version 1.9.6` to verify the results offline.
+After a full solution restore and pack, add `-AllRuntimes` to test the combined
+package as CI does. The test restores Whisper.net packages from the local output
+directory and uses the existing NuGet cache for third-party dependencies.
+It compares the published Metal and CUDA 12 assets with the native builds.
 
 Each platform package pins two fragments of its GGML CUDA library to its own
 version. Publish both fragments first. The consumer's MSBuild project joins them

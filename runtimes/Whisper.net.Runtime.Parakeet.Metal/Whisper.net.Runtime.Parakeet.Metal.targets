@@ -1,14 +1,21 @@
 <Project ToolsVersion="4.0" xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
+  <!-- Whisper and Parakeet ship the same GGML shaders. Only one import should add them. -->
+  <PropertyGroup Condition="'$(_WhisperNetMetalRoot)' == '' and Exists('$(MSBuildThisFileDirectory)ggml-metal-impl.h')">
+    <_WhisperNetMetalRoot>$(MSBuildThisFileDirectory)</_WhisperNetMetalRoot>
+  </PropertyGroup>
+
   <!-- Metal Maui asset for maccatalyst, ios, tvos and their simulators -->
   <ItemGroup
-    Condition="$(RuntimeIdentifier.StartsWith('tvos-')) or $(RuntimeIdentifier.StartsWith('tvossimulator-')) or (('$(Platform)' == 'iPhone') OR ('$(RuntimeIdentifier)' == 'ios') OR $(RuntimeIdentifier.StartsWith('ios-')) OR $(RuntimeIdentifier.StartsWith('ios.'))) or $(TargetFramework.Contains('-maccatalyst')) == true or (('$(Platform)' == 'iPhoneSimulator') OR $(RuntimeIdentifier.StartsWith('iossimulator')))">
+    Condition="'$(_WhisperNetMetalRoot)' == '$(MSBuildThisFileDirectory)' and
+               ($(RuntimeIdentifier.StartsWith('tvos-')) or $(RuntimeIdentifier.StartsWith('tvossimulator-')) or (('$(Platform)' == 'iPhone') OR ('$(RuntimeIdentifier)' == 'ios') OR $(RuntimeIdentifier.StartsWith('ios-')) OR $(RuntimeIdentifier.StartsWith('ios.'))) or $(TargetFramework.Contains('-maccatalyst')) == true or (('$(Platform)' == 'iPhoneSimulator') OR $(RuntimeIdentifier.StartsWith('iossimulator'))))">
     <MauiAsset Include="$(MSBuildThisFileDirectory)**/*.metal;$(MSBuildThisFileDirectory)**/*.h">
       <LogicalName>%(RecursiveDir)%(Filename)%(Extension)</LogicalName>
     </MauiAsset>
   </ItemGroup>
 
   <!-- Metal Copy For MacOS -->
-  <ItemGroup Condition="$(TargetFramework.Contains('-macos')) == true or $(TargetFramework.Contains('-')) == false">
+  <ItemGroup Condition="'$(_WhisperNetMetalRoot)' == '$(MSBuildThisFileDirectory)' and
+                        ($(TargetFramework.Contains('-macos')) == true or $(TargetFramework.Contains('-')) == false)">
     <None Visible="false" Include="$(MSBuildThisFileDirectory)**/*.metal;$(MSBuildThisFileDirectory)**/*.h">
       <Pack>true</Pack>
       <PackageCopyToOutput>true</PackageCopyToOutput>

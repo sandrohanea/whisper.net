@@ -73,6 +73,8 @@ jobs:
           }
           Import-Module ./windows-scripts.ps1
           PackAll -Version $version
+          if ($LASTEXITCODE -ne 0) { throw 'NuGet packing failed' }
+          ./tools/PackCuda12/Test.ps1 -Version $version -AllRuntimes
         shell: pwsh
 
       - name: Publish nupkgs
