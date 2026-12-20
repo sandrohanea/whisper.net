@@ -19,4 +19,9 @@ using (var factory = WhisperFactory.WithRuntime(RuntimeLibrary.Cpu).FromPath(arg
         throw new InvalidOperationException("Expected CPU selection.");
     }
 }
+await WhisperFactory.UnloadBackendAsync(RuntimeLibrary.Cpu);
+if (WhisperFactory.GetRegisteredBackends().Count != 0)
+{
+    throw new InvalidOperationException("The CPU backend is still registered.");
+}
 await WhisperFactory.UnloadRuntimeAsync();

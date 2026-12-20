@@ -39,9 +39,22 @@ The first dynamic call pins a single directory in the default .NET assembly load
 - `WhisperFactory.GetRegisteredBackends()` reports dynamic registrations. `UnloadRuntimeAsync` unregisters accelerators before CPU. Each module has a process-lifetime loader reference because [ggml cannot guarantee termination of backend threads](https://github.com/ggml-org/whisper.cpp/blob/96ec4d9823e9d0211944172da35f9f29134af990/ggml/src/ggml-backend-reg.cpp#L176-L184). Legacy libraries, user-owned handles and the base remain resident. See [#575](https://github.com/sandrohanea/whisper.net/issues/575).
 - Physical unloading, switching pinned directories, arbitrary backend replacement and guaranteed GPU memory reclamation require process isolation or a future native shutdown contract.
 
+### Unregister one backend
+
+After disposing all processors and factories, including those using other backends, you can unregister just Vulkan. Later factories can request Vulkan again.
+
+```csharp
+await WhisperFactory.UnloadBackendAsync(RuntimeLibrary.Vulkan, cancellationToken);
+var remaining = WhisperFactory.GetRegisteredBackends();
+```
+
+Both unload methods wait for the same process-wide idle state. For example, removing Vulkan at GPU index 0 can shift CUDA from index 1 to 0. A live CUDA factory would still pass index 1 when initializing its next state. Keeping unrelated factories alive would require stable device identities, per-backend lifetime tracking and synchronization with native registry readers.
+
+A request for an absent dynamic backend completes after the wait without changing registrations. `Cpu` and `CpuNoAvx` address the same registration. Removing CPU while accelerators remain registered throws `InvalidOperationException`. Unregister those accelerators first or use `UnloadRuntimeAsync`. Core ML and OpenVINO use the legacy loader and cannot be unregistered.
+
 ## Tests and measurements
 
-Set `WHISPER_TEST_MODEL_PATH` to a directory containing the models downloaded by `tools/DownloadModelForTests`. Run the following after building the core. Set `WHISPER_TEST_GPU=Metal` on an Apple silicon machine with GPU access to run the parallel test against Metal. Hosted CI defaults to two CPU contexts.
+Set `WHISPER_TEST_MODEL_PATH` to a directory containing the models downloaded by `tools/DownloadModelForTests`. Run the following after building the core. Set `WHISPER_TEST_GPU=Metal` on an Apple silicon machine with GPU access to run the parallel and selective unload tests against Metal. For another installed accelerator, set the corresponding enum name, such as `Vulkan`. Hosted CI defaults to two CPU contexts and skips the accelerator-specific test.
 
 ```sh
 dotnet test tests/Whisper.net.Tests -p:USE_WHISPER_DYNAMIC_TESTS=true -c Release --logger trx

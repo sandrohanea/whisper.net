@@ -52,7 +52,21 @@ public sealed class WhisperFactory : IDisposable
     /// New factories are rejected while draining. Native modules and legacy bindings stay resident.
     /// </summary>
     public static Task UnloadRuntimeAsync(CancellationToken cancellationToken = default)
-        => RuntimeLifetime.UnloadAsync(cancellationToken);
+        => RuntimeLifetime.UnloadAsync(null, cancellationToken);
+
+    /// <summary>
+    /// Wait for all factories, processors and tracked native work, then unregister one dynamic backend.
+    /// Other backends stay registered. Native modules stay mapped.
+    /// </summary>
+    /// <remarks>
+    /// Removing a GPU can renumber other devices, so this also waits for users of unrelated backends.
+    /// An absent backend is a no-op after the wait. Cpu and CpuNoAvx share one CPU registration.
+    /// </remarks>
+    /// <exception cref="InvalidOperationException">Another unload is pending or an accelerator still needs CPU.</exception>
+    /// <exception cref="NotSupportedException">The backend only supports the legacy loader.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">The backend is unknown.</exception>
+    public static Task UnloadBackendAsync(RuntimeLibrary backend, CancellationToken cancellationToken = default)
+        => RuntimeLifetime.UnloadAsync(backend, cancellationToken);
 
     private WhisperFactory(IWhisperModelLoader source, WhisperFactoryOptions options, WhisperRuntime? runtime)
     {

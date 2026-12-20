@@ -1,5 +1,7 @@
 // Licensed under the MIT license: https://opensource.org/licenses/MIT
 
+using Whisper.net.LibraryLoader;
+
 namespace Whisper.net.Internals;
 
 // A factory retains its model until the last processor has released its state.
@@ -127,9 +129,19 @@ internal static class RuntimeLifetime
         }
     }
 
-    public static async Task UnloadAsync(CancellationToken cancellationToken)
+    public static async Task UnloadAsync(RuntimeLibrary? backend, CancellationToken cancellationToken)
     {
         cancellationToken.ThrowIfCancellationRequested();
+        if (backend is RuntimeLibrary.CoreML or RuntimeLibrary.OpenVino)
+        {
+            throw new NotSupportedException($"{backend} uses the legacy loader and cannot be unregistered.");
+        }
+        if (backend.HasValue && !Enum.IsDefined(typeof(RuntimeLibrary), backend.Value))
+        {
+            throw new ArgumentOutOfRangeException(nameof(backend), backend, "Unknown backend.");
+        }
+
+        // Even selective removal can change global GPU ordinals held by unrelated contexts.
         TaskCompletionSource<bool> pending;
         lock (Gate)
         {
@@ -152,7 +164,7 @@ internal static class RuntimeLifetime
             {
                 cancellationToken.ThrowIfCancellationRequested();
                 EnsureIdle();
-                DynamicRuntime.UnregisterAll();
+                DynamicRuntime.Unregister(backend);
             }
         }
         finally

@@ -16,6 +16,10 @@ public class DynamicRuntimeTests
     private static string Tiny => Model("ggml-tiny-noquantization.bin");
     private static WhisperRuntime Cpu => WhisperFactory.WithRuntime(RuntimeLibrary.Cpu);
 
+    private static Task Unload(bool selective, CancellationToken token = default) => selective
+        ? WhisperFactory.UnloadBackendAsync(RuntimeLibrary.Cpu, token)
+        : WhisperFactory.UnloadRuntimeAsync(token);
+
     private static async Task<float[]> Audio()
     {
         using var stream = await TestDataProvider.OpenFileStreamAsync("kennedy.wav");
@@ -38,26 +42,30 @@ public class DynamicRuntimeTests
     public async Task SelectionIsImmutableAndIndependentOfMetadataAndDefaults()
     {
         var order = new[] { RuntimeLibrary.Vulkan, RuntimeLibrary.Cpu };
+        var unavailable = new WhisperFactoryOptions { GpuDevice = int.MaxValue };
         var runtime = WhisperFactory.WithRuntime(order);
         order[1] = RuntimeLibrary.OpenVino;
         Assert.Equal(99, WhisperFactory.GetSupportedLanguages().Count());
         using var first = WhisperFactory.FromPath(Tiny);
 #pragma warning disable CS0618
         var loaded = RuntimeOptions.LoadedLibrary;
-        using var second = runtime.FromPath(Tiny);
+        using var second = runtime.FromPath(Tiny, unavailable);
         Assert.Equal(RuntimeLibrary.Cpu, second.SelectedRuntime);
         Assert.Equal(loaded, RuntimeOptions.LoadedLibrary);
 #pragma warning restore CS0618
-        Assert.Throws<NotSupportedException>(() => WhisperFactory.WithRuntime(RuntimeLibrary.Vulkan).FromPath(Tiny));
+        Assert.Throws<NotSupportedException>(() => WhisperFactory.WithRuntime(RuntimeLibrary.Vulkan).FromPath(Tiny, unavailable));
         Assert.Throws<NotSupportedException>(() => WhisperFactory.WithRuntime(RuntimeLibrary.CoreML).FromPath(Tiny));
         Assert.Throws<ArgumentException>(() => WhisperFactory.WithRuntime());
         Assert.Throws<ArgumentOutOfRangeException>(() => WhisperFactory.WithRuntime((RuntimeLibrary)999));
         Assert.NotEmpty(await Transcribe(second, await Audio()));
     }
 
-    [Fact]
-    public async Task UnloadWaitsForActiveWorkAndRejectsNewFactories()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task UnloadWaitsForActiveWorkAndRejectsNewFactories(bool selective)
     {
+        await WhisperFactory.UnloadRuntimeAsync().WaitAsync(TimeSpan.FromSeconds(10));
         var samples = await Audio();
         using var factory = Cpu.FromPath(Tiny);
         var builder = factory.CreateBuilder();
@@ -75,10 +83,11 @@ public class DynamicRuntimeTests
             factory.Dispose();
             Assert.Throws<ObjectDisposedException>(() => builder.Build());
             var dispose = processor.DisposeAsync().AsTask();
-            var drain = WhisperFactory.UnloadRuntimeAsync();
+            var drain = Unload(selective);
             Assert.False(drain.IsCompleted);
             Assert.Throws<InvalidOperationException>(() => Cpu.FromPath(Tiny));
             await Assert.ThrowsAsync<InvalidOperationException>(() => WhisperFactory.UnloadRuntimeAsync());
+            await Assert.ThrowsAsync<InvalidOperationException>(() => WhisperFactory.UnloadBackendAsync(RuntimeLibrary.Cpu));
             resume.Set();
             await Task.WhenAll(work, dispose, drain).WaitAsync(TimeSpan.FromSeconds(30));
         }
@@ -92,18 +101,82 @@ public class DynamicRuntimeTests
         Assert.NotEmpty(await Transcribe(next, samples));
     }
 
-    [Fact]
-    public async Task CancelledDrainAllowsNewFactoriesAndDelayedInit()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task CancelledDrainAllowsNewFactoriesAndDelayedInit(bool selective)
     {
         using var factory = Cpu.FromPath(Tiny, new() { DelayInitialization = true });
         using var cancellation = new CancellationTokenSource();
-        var drain = WhisperFactory.UnloadRuntimeAsync(cancellation.Token);
+        var drain = Unload(selective, cancellation.Token);
         Assert.False(drain.IsCompleted);
         cancellation.Cancel();
         await Assert.ThrowsAnyAsync<OperationCanceledException>(() => drain);
+        Assert.Contains(RuntimeLibrary.Cpu, WhisperFactory.GetRegisteredBackends());
         using var stream = File.OpenRead(Tiny);
         using var next = Cpu.FromStream(stream, leaveOpen: true);
         Assert.NotEmpty(await Transcribe(factory, await Audio()));
+    }
+
+    [Fact]
+    public async Task SelectiveUnloadValidatesTargetAndAllowsRepeatedRemoval()
+    {
+        await WhisperFactory.UnloadRuntimeAsync().WaitAsync(TimeSpan.FromSeconds(10));
+        WhisperFactory.WithRuntime(RuntimeLibrary.CpuNoAvx).FromPath(Tiny).Dispose();
+        await Assert.ThrowsAsync<ArgumentOutOfRangeException>(() => WhisperFactory.UnloadBackendAsync((RuntimeLibrary)999));
+        await Assert.ThrowsAsync<NotSupportedException>(() => WhisperFactory.UnloadBackendAsync(RuntimeLibrary.CoreML));
+
+        await WhisperFactory.UnloadBackendAsync(RuntimeLibrary.Vulkan);
+        Assert.Equal([RuntimeLibrary.Cpu], WhisperFactory.GetRegisteredBackends());
+        await WhisperFactory.UnloadBackendAsync(RuntimeLibrary.CpuNoAvx);
+        Assert.Empty(WhisperFactory.GetRegisteredBackends());
+        await WhisperFactory.UnloadBackendAsync(RuntimeLibrary.Cpu);
+        Assert.Empty(WhisperFactory.GetRegisteredBackends());
+    }
+
+    [GpuFact]
+    public async Task UnloadAcceleratorWaitsForCpuOwnersAndPreservesCpu()
+    {
+        await WhisperFactory.UnloadRuntimeAsync().WaitAsync(TimeSpan.FromSeconds(10));
+        var target = Enum.Parse<RuntimeLibrary>(Environment.GetEnvironmentVariable("WHISPER_TEST_GPU")!);
+        var gpu = WhisperFactory.WithRuntime(target);
+        var samples = await Audio();
+        using (var factory = gpu.FromPath(Tiny))
+        {
+            Assert.NotEmpty(await Transcribe(factory, samples));
+        }
+        await Assert.ThrowsAsync<InvalidOperationException>(() => WhisperFactory.UnloadBackendAsync(RuntimeLibrary.Cpu));
+        await Assert.ThrowsAsync<InvalidOperationException>(() => WhisperFactory.UnloadBackendAsync(RuntimeLibrary.CpuNoAvx));
+        Assert.Contains(target, WhisperFactory.GetRegisteredBackends());
+
+        using var cpu = Cpu.FromPath(Tiny);
+        await using var processor = cpu.CreateBuilder().Build();
+        using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(10));
+        var drain = WhisperFactory.UnloadBackendAsync(target, deadline.Token);
+        Assert.False(drain.IsCompleted);
+        cpu.Dispose();
+        Assert.False(drain.IsCompleted);
+        Assert.Contains(target, WhisperFactory.GetRegisteredBackends());
+        await processor.DisposeAsync();
+        await drain;
+
+        Assert.Equal([RuntimeLibrary.Cpu], WhisperFactory.GetRegisteredBackends());
+        using var retained = Cpu.FromPath(Tiny);
+        Assert.NotEmpty(await Transcribe(retained, samples));
+        using var reloaded = gpu.FromPath(Tiny);
+        Assert.Contains(target, WhisperFactory.GetRegisteredBackends());
+        Assert.NotEmpty(await Transcribe(reloaded, samples));
+    }
+
+    private sealed class GpuFactAttribute : FactAttribute
+    {
+        public GpuFactAttribute()
+        {
+            if (string.IsNullOrEmpty(Environment.GetEnvironmentVariable("WHISPER_TEST_GPU")))
+            {
+                Skip = "Set WHISPER_TEST_GPU to an available accelerator to test selective unload.";
+            }
+        }
     }
 
     [Fact]
@@ -124,18 +197,22 @@ public class DynamicRuntimeTests
         await WhisperFactory.UnloadRuntimeAsync().WaitAsync(TimeSpan.FromSeconds(10));
     }
 
-    [Fact]
-    public async Task VadProcessorRetainsRuntime()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task VadProcessorRetainsRuntime(bool selective)
     {
+        await WhisperFactory.UnloadRuntimeAsync().WaitAsync(TimeSpan.FromSeconds(10));
         using var factory = WhisperVadFactory.FromPath(Model("ggml-silero-v6.2.0.bin"));
         var builder = factory.CreateBuilder();
         using var processor = builder.Build();
         factory.Dispose();
         Assert.Throws<ObjectDisposedException>(() => builder.Build());
-        var drain = WhisperFactory.UnloadRuntimeAsync();
+        var drain = Unload(selective);
         Assert.False(drain.IsCompleted);
         processor.Dispose();
         await drain.WaitAsync(TimeSpan.FromSeconds(10));
+        Assert.Empty(WhisperFactory.GetRegisteredBackends());
     }
 
     [Fact]

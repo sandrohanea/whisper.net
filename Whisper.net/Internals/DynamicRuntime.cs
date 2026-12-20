@@ -93,10 +93,31 @@ internal sealed class DynamicRuntime
 #endif
     }
 
-    internal static void UnregisterAll()
+    // Called with RuntimeLifetime.Gate held after all owners and native workers have drained.
+    internal static void Unregister(RuntimeLibrary? backend)
     {
 #if !NETSTANDARD
-        shared?.Unregister();
+        if (shared == null)
+        {
+            return;
+        }
+
+        if (backend is RuntimeLibrary target)
+        {
+            // Both the portable and optimized CPU modules use the same registration key.
+            var key = target == RuntimeLibrary.CpuNoAvx ? RuntimeLibrary.Cpu : target;
+            if (key == RuntimeLibrary.Cpu && shared.registered.Keys.Any(k => k != RuntimeLibrary.Cpu))
+            {
+                throw new InvalidOperationException("Unload all accelerators before unloading the shared CPU backend.");
+            }
+            shared.UnregisterOne(key);
+            return;
+        }
+
+        foreach (var key in shared.registered.Keys.OrderBy(key => key == RuntimeLibrary.Cpu).ToArray())
+        {
+            shared.UnregisterOne(key);
+        }
 #endif
     }
 
@@ -334,11 +355,11 @@ internal sealed class DynamicRuntime
         return backend;
     }
 
-    private void Unregister()
+    private void UnregisterOne(RuntimeLibrary key)
     {
-        foreach (var key in registered.Keys.OrderBy(key => key == RuntimeLibrary.Cpu).ToArray())
+        if (registered.TryGetValue(key, out var backend))
         {
-            unload(registered[key]);
+            unload(backend);
             registered.Remove(key);
         }
     }
