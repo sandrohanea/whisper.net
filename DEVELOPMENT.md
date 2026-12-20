@@ -40,6 +40,30 @@ Native runtime usage during development
 - Managed tests in this repository: Run `dotnet run --project tools/RestoreNativeLibraries` once per worktree. The tool reuses its shared cache, and `--check`, `--force`, `--no-cache`, and `--cache-dir` provide diagnostics and cache control.
 - Local native builds: If you change native code and want to test locally, see the section “Building The Runtime” for build instructions. Ensure your output layout matches the expected runtimes folders (./runtimes/*) so the loader can probe them.
 
+### Packaging CUDA 12
+
+`PackAll` and `make nuget` use PowerShell 7 and the .NET SDK to run
+`tools/PackCuda12/Pack.ps1`. To pack only the four CUDA 12 platform packages
+and their eight dependencies, run `pwsh -File tools/PackCuda12/Pack.ps1 -Version 1.9.6`
+with the desired version and native builds in `runtimes/`. Run
+`pwsh -File tools/PackCuda12/Test.ps1 -Version 1.9.6` to verify the results offline.
+After a full solution restore and pack, add `-AllRuntimes` to test the combined
+package as CI does. The test restores Whisper.net packages from the local output
+directory and uses the existing NuGet cache for third-party dependencies.
+It compares the published Metal and CUDA 12 assets with the native builds.
+
+Each platform package pins two fragments of its GGML CUDA library to its own
+version. Publish both fragments first. NuGet.org limits the HTTP request to
+250 MiB (262,144,000 bytes). CI reserves 1 KiB for multipart framing.
+
+MSBuild joins the fragments on the first regular build and checks SHA-256 while
+copying. The result is cached under `$(IntermediateOutputPath)cuda12/` by content
+hash. Incremental builds skip the join and hash check while the cached file is
+at least as new as both parts and the package targets. Editing C# alone reuses
+the cache. A clean build or a different intermediate directory (such as a new
+configuration or target framework) needs one extra copy per CUDA 12 library.
+Design-time builds skip assembly of the libraries.
+
 MAUI/mobile tooling
 - Follow the [mobile test setup](tests/README.md) to match the .NET workloads and Xcode version used in CI.
 - Android: Install Java 21 and the Android SDK, create an emulator, and optionally use Dotnet XHarness to drive tests. Docs: https://github.com/dotnet/xharness

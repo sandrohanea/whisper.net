@@ -18,8 +18,7 @@ nuget:
 	nuget pack runtimes/Whisper.net.Runtime.Cuda.Linux.nuspec -Version $(VERSION) -OutputDirectory ./nupkgs
 	nuget pack runtimes/Whisper.net.Runtime.Cuda.Windows.nuspec -Version $(VERSION) -OutputDirectory ./nupkgs
 	nuget pack runtimes/Whisper.net.Runtime.Cuda.nuspec -Version $(VERSION) -OutputDirectory ./nupkgs
-	nuget pack runtimes/Whisper.net.Runtime.Cuda12.Linux.nuspec -Version $(VERSION) -OutputDirectory ./nupkgs
-	nuget pack runtimes/Whisper.net.Runtime.Cuda12.Windows.nuspec -Version $(VERSION) -OutputDirectory ./nupkgs
+	pwsh -NoProfile -File tools/PackCuda12/Pack.ps1 -Version $(VERSION)
 	nuget pack runtimes/Whisper.net.Runtime.Cuda12.nuspec -Version $(VERSION) -OutputDirectory ./nupkgs
 	nuget pack runtimes/Whisper.net.Runtime.Vulkan.nuspec -Version $(VERSION) -OutputDirectory ./nupkgs
 	nuget pack runtimes/Whisper.net.Runtime.OpenVino.nuspec -Version $(VERSION) -OutputDirectory ./nupkgs
@@ -30,8 +29,6 @@ nuget:
 	nuget pack runtimes/Whisper.net.Runtime.Parakeet.Cuda.Linux.nuspec -Version $(VERSION) -OutputDirectory ./nupkgs
 	nuget pack runtimes/Whisper.net.Runtime.Parakeet.Cuda.Windows.nuspec -Version $(VERSION) -OutputDirectory ./nupkgs
 	nuget pack runtimes/Whisper.net.Runtime.Parakeet.Cuda.nuspec -Version $(VERSION) -OutputDirectory ./nupkgs
-	nuget pack runtimes/Whisper.net.Runtime.Parakeet.Cuda12.Linux.nuspec -Version $(VERSION) -OutputDirectory ./nupkgs
-	nuget pack runtimes/Whisper.net.Runtime.Parakeet.Cuda12.Windows.nuspec -Version $(VERSION) -OutputDirectory ./nupkgs
 	nuget pack runtimes/Whisper.net.Runtime.Parakeet.Cuda12.nuspec -Version $(VERSION) -OutputDirectory ./nupkgs
 	nuget pack runtimes/Whisper.net.Runtime.Parakeet.Vulkan.nuspec -Version $(VERSION) -OutputDirectory ./nupkgs
 	nuget pack runtimes/Whisper.net.AllRuntimes.nuspec -Version $(VERSION) -OutputDirectory ./nupkgs

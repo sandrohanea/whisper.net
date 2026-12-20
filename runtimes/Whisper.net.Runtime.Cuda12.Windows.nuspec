@@ -13,6 +13,10 @@
     <projectUrl>https://github.com/sandrohanea/whisper.net</projectUrl>
     <license type="expression">MIT</license>
     <readme>content/readme.md</readme>
+    <dependencies>
+      <dependency id="Whisper.net.Runtime.Cuda12.Windows.Part1" version="[$version$]" />
+      <dependency id="Whisper.net.Runtime.Cuda12.Windows.Part2" version="[$version$]" />
+    </dependencies>
   </metadata>
   <files>
     <file src="Whisper.net.Runtime.Cuda12.Windows\**" target="build"/>
