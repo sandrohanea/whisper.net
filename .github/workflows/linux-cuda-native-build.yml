@@ -20,9 +20,11 @@ jobs:
       matrix:
         cuda:
           - version: "13.0.1"
+            major: "13"
             target: linux_cuda
             artifact: linux-cuda-build
           - version: "12.4.1"
+            major: "12"
             target: linux_cuda12
             artifact: linux-cuda12-build
     steps:
@@ -56,6 +58,11 @@ jobs:
         run: |
           make ${{ matrix.cuda.target }} BUILD_TYPE="$BUILD_CONFIG"
           make ${{ matrix.cuda.target }} ENGINE=parakeet BUILD_TYPE="$BUILD_CONFIG" REUSE_CUDA_BUILD=1
+
+      - uses: ./.github/actions/dynamic-plugin
+        with:
+          plugin: cuda${{ matrix.cuda.major }}
+          rid: linux-x64
 
       - name: Remove CUDA installer
         run: rm -rf cuda_installer-*

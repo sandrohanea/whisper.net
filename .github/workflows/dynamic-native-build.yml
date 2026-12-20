@@ -1,0 +1,96 @@
+name: Dynamic desktop runtimes
+
+permissions:
+  contents: read
+
+on:
+  workflow_call:
+
+jobs:
+  dynamic:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { rid: win-x64, runner: windows-2022 }
+          - { rid: linux-x64, runner: ubuntu-22.04 }
+          - { rid: linux-arm64, runner: ubuntu-24.04-arm }
+          - { rid: osx-arm64, runner: macos-15 }
+          - { rid: osx-x64, runner: macos-15-intel }
+    runs-on: ${{ matrix.runner }}
+    env:
+      RID: ${{ matrix.rid }}
+      WHISPER_TEST_MODEL_PATH: ${{ github.workspace }}/test-models
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          submodules: true
+          persist-credentials: false
+
+      - uses: actions/setup-dotnet@v5
+        with:
+          dotnet-version: |
+            10.0.x
+            11.0.x
+
+      - name: Build a shared core and both engines
+        run: |
+          cmake -S cmake/dynamic -B build/dynamic -DCMAKE_BUILD_TYPE=Release
+          cmake --build build/dynamic --config Release --target stage-runtime --parallel 3
+
+      - name: Add an optimized CPU module alongside the portable baseline
+        if: endsWith(matrix.rid, '-x64')
+        shell: pwsh
+        run: |
+          cmake -S cmake/dynamic -B build/avx2 -DCMAKE_BUILD_TYPE=Release -DWHISPER_PLUGIN=avx2
+          if ($LASTEXITCODE) { throw 'AVX2 configuration failed' }
+          cmake --build build/avx2 --config Release --target stage-runtime --parallel 3
+          if ($LASTEXITCODE) { throw 'AVX2 build failed' }
+          Copy-Item build/avx2/stage/avx2/* build/dynamic/stage/core
+
+      - uses: actions/download-artifact@v7
+        with:
+          name: test-models
+          path: test-models
+
+      - name: Test registration, inference and unload in an isolated process
+        run: dotnet test tests/Whisper.net.Tests -p:USE_WHISPER_DYNAMIC_TESTS=true -c Release --logger trx --results-directory build/test-results
+
+      - name: Publish and run a package consumer and check compiler diagnostics
+        shell: pwsh
+        run: |
+          $version = "1.10.0-ci.$env:GITHUB_RUN_ID.$env:GITHUB_RUN_ATTEMPT"
+          dotnet pack Whisper.net/Whisper.net.csproj -c Release "-p:Version=$version" -o build/packages
+          if ($LASTEXITCODE) { throw 'Packing failed' }
+          ./runtimes/dynamic/Pack.ps1 -Version $version -LocalRid $env:RID -Output build/packages
+          ./tests/DynamicPackageConsumer/Test.ps1 -Version $version -Packages build/packages
+
+      - name: Measure warm CPU inference and registration
+        shell: pwsh
+        run: |
+          dotnet build tools/RuntimeBenchmarks -c Release
+          if ($LASTEXITCODE) { throw 'Benchmark build failed' }
+          $dir = 'tools/RuntimeBenchmarks/bin/Release/net10.0'
+          Copy-Item build/dynamic/stage/core/* $dir
+          dotnet "$dir/RuntimeBenchmarks.dll" dynamic Cpu "$env:WHISPER_TEST_MODEL_PATH/ggml-tiny-noquantization.bin" |
+            Tee-Object build/test-results/benchmark.txt
+
+      - uses: actions/upload-artifact@v6
+        if: always()
+        with:
+          name: dynamic-test-results-${{ matrix.rid }}
+          path: build/test-results
+          if-no-files-found: error
+
+      - name: Stage native assets
+        shell: pwsh
+        run: |
+          $dir = "build/upload/dynamic/core/$env:RID"
+          New-Item -ItemType Directory -Force $dir
+          Copy-Item build/dynamic/stage/core/* $dir
+
+      - uses: actions/upload-artifact@v6
+        with:
+          name: dynamic-core-${{ matrix.rid }}
+          path: build/upload
+          if-no-files-found: error

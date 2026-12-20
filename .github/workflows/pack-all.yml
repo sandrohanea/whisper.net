@@ -75,6 +75,8 @@ jobs:
           PackAll -Version $version
           if ($LASTEXITCODE -ne 0) { throw 'NuGet packing failed' }
           ./tools/PackCuda12/Test.ps1 -Version $version -AllRuntimes
+          ./runtimes/dynamic/Pack.ps1 -Version $version
+          ./tests/DynamicPackageConsumer/Test.ps1 -Version $version -Packages nupkgs -AssetRoot runtimes/dynamic
         shell: pwsh
 
       - name: Publish nupkgs

@@ -58,6 +58,11 @@ jobs:
           BuildWindows -Arch "x64" -Cuda $true -Configuration $env:BUILD_CONFIG -CudaVersion "${{ matrix.cuda.major }}" -Engine "Parakeet" -ReuseCudaBuild
         shell: pwsh
 
+      - uses: ./.github/actions/dynamic-plugin
+        with:
+          plugin: cuda${{ matrix.cuda.major }}
+          rid: win-x64
+
       - name: Remove CUDA installer
         run: Remove-Item -Path 'cuda_installer-*' -Recurse -Force -ErrorAction Ignore
 

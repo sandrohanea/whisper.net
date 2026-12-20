@@ -10,6 +10,9 @@ namespace Whisper.net;
 /// </summary>
 public class WhisperProcessorBuilder
 {
+    internal Internals.ModelLifetime? Lifetime { get; set; }
+    internal LibraryLoader.RuntimeLibrary? SelectedRuntime { get; set; }
+
     private readonly WhisperProcessorOptions whisperProcessorOptions;
     private readonly INativeWhisper? nativeWhisper;
     private readonly INativeParakeet? nativeParakeet;
@@ -626,8 +629,20 @@ public class WhisperProcessorBuilder
     public WhisperProcessor Build()
     {
         whisperProcessorOptions.ValidateModelFamilyCompatibility();
-        return whisperProcessorOptions.ModelFamily == WhisperModelFamily.Parakeet
-            ? new WhisperProcessor(whisperProcessorOptions, nativeParakeet!)
-            : new WhisperProcessor(whisperProcessorOptions, nativeWhisper!);
+        var lease = Lifetime?.Acquire();
+        try
+        {
+            var processor = whisperProcessorOptions.ModelFamily == WhisperModelFamily.Parakeet
+                ? new WhisperProcessor(whisperProcessorOptions, nativeParakeet!)
+                : new WhisperProcessor(whisperProcessorOptions, nativeWhisper!);
+            processor.ModelLease = lease;
+            processor.SelectedRuntime = SelectedRuntime;
+            return processor;
+        }
+        catch
+        {
+            lease?.Dispose();
+            throw;
+        }
     }
 }

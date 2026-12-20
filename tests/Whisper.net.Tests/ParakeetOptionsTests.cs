@@ -52,11 +52,13 @@ public class ParakeetOptionsTests
     [Fact]
     public void RuntimeOptions_ParakeetDefaultsExcludeWhisperOnlyBackends()
     {
+#pragma warning disable CS0618 // Exercise the legacy first-use settings.
         Assert.Equal(
             [RuntimeLibrary.Cuda, RuntimeLibrary.Cuda12, RuntimeLibrary.Vulkan, RuntimeLibrary.Cpu, RuntimeLibrary.CpuNoAvx],
             RuntimeOptions.ParakeetRuntimeLibraryOrder);
         Assert.DoesNotContain(RuntimeLibrary.CoreML, RuntimeOptions.ParakeetRuntimeLibraryOrder);
         Assert.DoesNotContain(RuntimeLibrary.OpenVino, RuntimeOptions.ParakeetRuntimeLibraryOrder);
+#pragma warning restore CS0618
     }
 
     [Fact]

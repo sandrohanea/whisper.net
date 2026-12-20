@@ -16,6 +16,7 @@
   </Folder>
   <Folder Name="/Solution Items/docs/">
     <File Path="DEVELOPMENT.md" />
+    <File Path="docs/dynamic-backends.md" />
   </Folder>
   <Folder Name="/Solution Items/docs/tests/">
     <File Path="readme.md" />
@@ -27,7 +28,8 @@
     <File Path=".github/workflows/dotnet-maui.yml" />
     <File Path=".github/workflows/dotnet-noavx.yml" />
     <File Path=".github/workflows/dotnet.yml" />
-    <File Path=".github/workflows/download-models-tests.yml" />
+    <File Path=".github/workflows/download-models-for-tests.yml" />
+    <File Path=".github/workflows/dynamic-native-build.yml" />
     <File Path=".github/workflows/linux-cuda-native-build.yml" />
     <File Path=".github/workflows/linux-native-build.yml" />
     <File Path=".github/workflows/linux-noavx-native-build.yml" />
@@ -97,6 +99,7 @@
     <BuildType Solution="MinSizeRel|*" Project="Release" />
     <BuildType Solution="RelWithDebInfo|*" Project="Release" />
   </Project>
+  <Project Path="Whisper.net.Analyzers/Whisper.net.Analyzers.csproj" />
   <Project Path="Whisper.net/Whisper.net.csproj">
     <BuildType Solution="MinSizeRel|*" Project="Release" />
     <BuildType Solution="RelWithDebInfo|*" Project="Release" />

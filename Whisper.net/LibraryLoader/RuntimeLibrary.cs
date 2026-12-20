@@ -10,5 +10,7 @@ public enum RuntimeLibrary
     Vulkan,
     CoreML,
     OpenVino,
-    CpuNoAvx
+    CpuNoAvx,
+    /// <summary>Explicit Metal selection for dynamic runtimes. Legacy Apple packages use Cpu with UseGpu enabled.</summary>
+    Metal
 }

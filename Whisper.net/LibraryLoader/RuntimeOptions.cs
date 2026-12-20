@@ -8,6 +8,7 @@ namespace Whisper.net.LibraryLoader;
 /// <remarks>
 /// Setting values in this class will affect the behavior of the Whisper runtime only if they are done before any <seealso cref="WhisperFactory"/> is created.
 /// </remarks>
+[Obsolete("Use WhisperFactory.WithRuntime or WithCustomRuntime for per-factory selection. Legacy settings still apply on first use.")]
 public static class RuntimeOptions
 {
     private static readonly List<RuntimeLibrary> defaultRuntimeOrder = [RuntimeLibrary.Cuda, RuntimeLibrary.Cuda12, RuntimeLibrary.Vulkan, RuntimeLibrary.CoreML, RuntimeLibrary.OpenVino, RuntimeLibrary.Cpu, RuntimeLibrary.CpuNoAvx];

@@ -1,0 +1,18 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <OutputType>Exe</OutputType>
+    <ManagePackageVersionsCentrally>false</ManagePackageVersionsCentrally>
+    <DefineConstants Condition="'$(AllPlugins)' == 'true'">$(DefineConstants);ALL_PLUGINS</DefineConstants>
+    <DefineConstants Condition="'$(MissingBackend)' == 'true'">$(DefineConstants);MISSING_BACKEND</DefineConstants>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="Whisper.net" Version="$(TestPackageVersion)" />
+    <PackageReference Include="Whisper.net.Runtime.Dynamic" Version="$(TestPackageVersion)" />
+  </ItemGroup>
+  <ItemGroup Condition="'$(AllPlugins)' == 'true'">
+    <PackageReference Include="Whisper.net.Backend.Vulkan" Version="$(TestPackageVersion)" />
+    <PackageReference Include="Whisper.net.Backend.Cuda12" Version="$(TestPackageVersion)" />
+    <PackageReference Include="Whisper.net.Backend.Cuda13" Version="$(TestPackageVersion)" />
+  </ItemGroup>
+</Project>

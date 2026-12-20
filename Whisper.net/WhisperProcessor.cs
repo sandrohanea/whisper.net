@@ -40,6 +40,8 @@ public sealed class WhisperProcessor : IAsyncDisposable, IDisposable
     private IntPtr? initialPromptText;
     private IntPtr? suppressRegex;
     private Internals.Grammar.NativeGrammar? grammar;
+    internal IDisposable? ModelLease { private get; set; }
+    internal RuntimeLibrary? SelectedRuntime { private get; set; }
     private bool isDisposed;
     private int segmentIndex;
 
@@ -168,6 +170,24 @@ public sealed class WhisperProcessor : IAsyncDisposable, IDisposable
     /// <returns></returns>
     public unsafe (string? language, float probability) DetectLanguageWithProbability(ReadOnlySpan<float> samples, params ReadOnlySpan<string> candidateLanguages)
     {
+        if (!processingSemaphore.Wait(0))
+        {
+            throw new InvalidOperationException("Language detection requires an idle processor.");
+        }
+        try
+        {
+            ThrowIfDisposed();
+            using var call = RuntimeLifetime.EnterCall();
+            return DetectLanguageCore(samples, candidateLanguages);
+        }
+        finally
+        {
+            ReleaseProcessingSemaphore();
+        }
+    }
+
+    private unsafe (string? language, float probability) DetectLanguageCore(ReadOnlySpan<float> samples, ReadOnlySpan<string> candidateLanguages)
+    {
         ThrowIfParakeetLanguageOperation();
         var nativeWhisper = this.nativeWhisper!;
         var probs = new float[nativeWhisper.Whisper_Lang_Max_Id() + 1];
@@ -284,6 +304,7 @@ public sealed class WhisperProcessor : IAsyncDisposable, IDisposable
         fixed (float* pData = samples)
         {
             processingSemaphore.Wait();
+            using var call = RuntimeLifetime.EnterCall();
             var state = IntPtr.Zero;
             try
             {
@@ -476,6 +497,7 @@ public sealed class WhisperProcessor : IAsyncDisposable, IDisposable
         }
 
         processingSemaphore.Wait(cancellationToken);
+        using var call = RuntimeLifetime.EnterCall();
         var state = IntPtr.Zero;
         var processingContextHandle = default(GCHandle);
 
@@ -588,6 +610,8 @@ public sealed class WhisperProcessor : IAsyncDisposable, IDisposable
 
         gcHandles.Clear();
         isDisposed = true;
+        ModelLease?.Dispose();
+        ModelLease = null;
     }
 
     private unsafe Task ProcessInternalAsync(
@@ -605,7 +629,7 @@ public sealed class WhisperProcessor : IAsyncDisposable, IDisposable
             return Task.CompletedTask;
         }
 
-        return Task.Factory.StartNew(() =>
+        return RuntimeLifetime.RunWorker(() =>
         {
             fixed (float* pData = samples.Span)
             {
@@ -651,13 +675,14 @@ public sealed class WhisperProcessor : IAsyncDisposable, IDisposable
                     ReleaseProcessingSemaphore();
                 }
             }
-        }, cancellationToken, TaskCreationOptions.LongRunning, TaskScheduler.Default);
+            return true;
+        }, cancellationToken);
     }
 
     private IntPtr GetWhisperState()
     {
         var state = nativeWhisper!.Whisper_Init_State(currentWhisperContext);
-        if (RuntimeOptions.LoadedLibrary == RuntimeLibrary.OpenVino)
+        if (SelectedRuntime == RuntimeLibrary.OpenVino)
         {
             var modelPath = MarshalUtils.GetStringHGlobalPtr(options.OpenVinoModelPath);
             var device = MarshalUtils.GetStringHGlobalPtr(options.OpenVinoDevice);

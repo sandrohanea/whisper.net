@@ -1,0 +1,8 @@
+<Project>
+  <ItemGroup>
+    <CompilerVisibleProperty Include="WhisperNetDynamic" />
+    <CompilerVisibleProperty Include="WhisperNetVulkan" />
+    <CompilerVisibleProperty Include="WhisperNetCuda12" />
+    <CompilerVisibleProperty Include="WhisperNetCuda13" />
+  </ItemGroup>
+</Project>

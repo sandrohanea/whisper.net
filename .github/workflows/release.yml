@@ -26,6 +26,13 @@ on:
 
 jobs:
 
+   download-models-for-tests:
+      uses: ./.github/workflows/download-models-for-tests.yml
+
+   dynamic:
+      needs: download-models-for-tests
+      uses: ./.github/workflows/dynamic-native-build.yml
+
    android:
       uses: ./.github/workflows/android-native-build.yml
       with:
@@ -103,6 +110,7 @@ jobs:
 
    pack-all:
       needs:
+         - dynamic
          - android
          - macos
          - ios

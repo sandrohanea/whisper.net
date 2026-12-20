@@ -1,9 +1,11 @@
 // Licensed under the MIT license: https://opensource.org/licenses/MIT
 
+using Whisper.net.LibraryLoader;
 using Whisper.net.Internals;
 using Whisper.net.Internals.ModelLoader;
 using Whisper.net.Internals.Native;
 
+#pragma warning disable CS0618 // Compatibility with the original first-use runtime settings.
 namespace Whisper.net;
 
 /// <summary>
@@ -16,39 +18,90 @@ public sealed class WhisperFactory : IDisposable
 {
     private readonly IWhisperProcessorModelLoader loader;
     private readonly Lazy<IntPtr> contextLazy;
-    private readonly bool isEagerlyInitialized;
     private readonly WhisperModelFamily modelFamily;
     private readonly INativeWhisper? nativeWhisper;
     private readonly INativeParakeet? nativeParakeet;
-    private bool wasDisposed;
+    private readonly ModelLifetime lifetime;
 
-    private WhisperFactory(IWhisperProcessorModelLoader loader, bool delayInit, WhisperModelFamily modelFamily)
+    /// <summary>The selected runtime for this model. Device selection does not imply full GPU offload.</summary>
+    public RuntimeLibrary? SelectedRuntime { get; }
+
+    /// <summary>Snapshot of registered dynamic backends, including registrations without a usable GPU.</summary>
+    public static IReadOnlyList<RuntimeLibrary> GetRegisteredBackends() => DynamicRuntime.RegisteredBackends();
+
+    /// <summary>Choose from dynamically packaged backends in order. Include Cpu to permit CPU fallback.</summary>
+    public static WhisperRuntime WithRuntime(params RuntimeLibrary[] runtimes) => new(null, runtimes);
+
+    /// <summary>Use a trusted directory containing a complete, ABI-compatible dynamic native build.</summary>
+    public static WhisperRuntime WithCustomRuntime(string directory, params RuntimeLibrary[] runtimes)
     {
-        this.loader = loader;
-        this.modelFamily = modelFamily;
-        if (modelFamily == WhisperModelFamily.Parakeet)
+        if (string.IsNullOrWhiteSpace(directory))
+        {
+            throw new ArgumentException("Provide a native runtime directory.", nameof(directory));
+        }
+        var path = Path.GetFullPath(directory);
+        if (!Directory.Exists(path))
+        {
+            throw new DirectoryNotFoundException(path);
+        }
+        return new WhisperRuntime(path, runtimes);
+    }
+
+    /// <summary>
+    /// Wait for all factories and processors to be disposed, then unregister dynamic ggml backends.
+    /// New factories are rejected while draining. Native modules and legacy bindings stay resident.
+    /// </summary>
+    public static Task UnloadRuntimeAsync(CancellationToken cancellationToken = default)
+        => RuntimeLifetime.UnloadAsync(cancellationToken);
+
+    private WhisperFactory(IWhisperModelLoader source, WhisperFactoryOptions options, WhisperRuntime? runtime)
+    {
+        modelFamily = options.ModelFamily;
+        var useDefault = runtime == null;
+        runtime ??= DynamicRuntime.Default(modelFamily);
+        if (runtime != null)
+        {
+            var host = DynamicRuntime.Select(runtime, ref options, out var selected);
+            SelectedRuntime = selected;
+            if (useDefault)
+            {
+                if (modelFamily == WhisperModelFamily.Whisper)
+                {
+                    RuntimeOptions.LoadedLibrary ??= selected;
+                }
+                else
+                {
+                    RuntimeOptions.LoadedParakeetLibrary ??= selected;
+                }
+            }
+            nativeWhisper = host.Whisper;
+            nativeParakeet = host.Parakeet;
+        }
+        else if (modelFamily == WhisperModelFamily.Parakeet)
         {
             nativeParakeet = ParakeetLibrary.NativeParakeet;
+            SelectedRuntime = RuntimeOptions.LoadedParakeetLibrary;
         }
         else
         {
             nativeWhisper = WhisperLibrary.NativeWhisper;
+            SelectedRuntime = RuntimeOptions.LoadedLibrary;
         }
 
-        if (!delayInit)
+        loader = new ManagedWhisperProcessorModelLoader(source, options);
+        lifetime = new ModelLifetime(ReleaseModel);
+        contextLazy = new Lazy<IntPtr>(LoadNativeContext);
+        if (!options.DelayInitialization)
         {
-            var nativeContext = LoadNativeContext();
-            isEagerlyInitialized = true;
-
-#if !NETSTANDARD
-            contextLazy = new Lazy<IntPtr>(nativeContext);
-#else
-            contextLazy = new Lazy<IntPtr>(() => nativeContext);
-#endif
-        }
-        else
-        {
-            contextLazy = new Lazy<IntPtr>(LoadNativeContext, isThreadSafe: false);
+            try
+            {
+                _ = contextLazy.Value;
+            }
+            catch
+            {
+                loader.Dispose();
+                throw;
+            }
         }
     }
 
@@ -59,28 +112,25 @@ public sealed class WhisperFactory : IDisposable
     /// This information includes support of the features like AVX, AVX2, AVX512, CUDA, etc.
     /// </remarks>
     /// <exception cref="Exception"></exception>
-    public static string? GetRuntimeInfo()
-    {
-        var systemInfoPtr = WhisperLibrary.NativeWhisper.WhisperPrintSystemInfo();
-        var systemInfoStr = MarshalUtils.GetString(systemInfoPtr);
-        // The pointer returned by WhisperPrintSystemInfo points to a static
-        // buffer owned by the native library. Do not free it here.
-        return systemInfoStr;
-    }
+    public static string? GetRuntimeInfo() => GetRuntimeInfo(WhisperModelFamily.Whisper);
 
     /// <summary>
     /// Returns information about the loaded native runtime for the selected model family.
     /// </summary>
     public static string? GetRuntimeInfo(WhisperModelFamily modelFamily)
     {
-        var systemInfoPtr = modelFamily switch
+        if (modelFamily is not (WhisperModelFamily.Whisper or WhisperModelFamily.Parakeet))
         {
-            WhisperModelFamily.Whisper => WhisperLibrary.NativeWhisper.WhisperPrintSystemInfo(),
-            WhisperModelFamily.Parakeet => ParakeetLibrary.NativeParakeet.Parakeet_Print_System_Info(),
-            _ => throw new ArgumentOutOfRangeException(nameof(modelFamily), modelFamily, "Unknown model family.")
-        };
-
-        return MarshalUtils.GetString(systemInfoPtr);
+            throw new ArgumentOutOfRangeException(nameof(modelFamily));
+        }
+        lock (RuntimeLifetime.Gate)
+        {
+            var host = DynamicRuntime.Metadata(modelFamily);
+            var systemInfoPtr = modelFamily == WhisperModelFamily.Whisper
+                ? (host?.Whisper ?? WhisperLibrary.NativeWhisper).WhisperPrintSystemInfo()
+                : (host?.Parakeet ?? ParakeetLibrary.NativeParakeet).Parakeet_Print_System_Info();
+            return MarshalUtils.GetString(systemInfoPtr);
+        }
     }
 
     /// <summary>
@@ -89,7 +139,7 @@ public sealed class WhisperFactory : IDisposable
     /// <returns></returns>
     public static IEnumerable<string> GetSupportedLanguages()
     {
-        var nativeWhisper = WhisperLibrary.NativeWhisper;
+        var nativeWhisper = DynamicRuntime.Metadata(WhisperModelFamily.Whisper)?.Whisper ?? WhisperLibrary.NativeWhisper;
         for (var i = 0; i < nativeWhisper.Whisper_Lang_Max_Id(); i++)
         {
             var languagePtr = nativeWhisper.Whisper_Lang_Str(i);
@@ -197,11 +247,22 @@ public sealed class WhisperFactory : IDisposable
     /// <returns>An instance to the same builder.</returns>
     public static WhisperFactory FromModelLoader(IWhisperModelLoader modelLoader, WhisperFactoryOptions options)
     {
+        return Create(modelLoader, options, null);
+    }
+
+    internal static WhisperFactory Create(IWhisperModelLoader modelLoader, WhisperFactoryOptions options, WhisperRuntime? runtime)
+    {
         options.Validate();
-        return new WhisperFactory(
-            new ManagedWhisperProcessorModelLoader(modelLoader, options),
-            options.DelayInitialization,
-            options.ModelFamily);
+        RuntimeLifetime.Register();
+        try
+        {
+            return new WhisperFactory(modelLoader, options, runtime);
+        }
+        catch
+        {
+            RuntimeLifetime.Release();
+            throw;
+        }
     }
 
     /// <summary>
@@ -212,51 +273,55 @@ public sealed class WhisperFactory : IDisposable
     /// <exception cref="WhisperModelLoadException">Throws if the model couldn't be loaded.</exception>
     public WhisperProcessorBuilder CreateBuilder()
     {
-#if !NETSTANDARD
-        ObjectDisposedException.ThrowIf(wasDisposed, this);
-#else
-        if (wasDisposed)
-        {
-            throw new ObjectDisposedException(nameof(WhisperFactory));
-        }
-#endif
-
+        using var lease = lifetime.Acquire();
         var context = contextLazy.Value;
         if (context == IntPtr.Zero)
         {
             throw new WhisperModelLoadException("Failed to load the whisper model.");
         }
 
-        return modelFamily == WhisperModelFamily.Parakeet
-            ? new WhisperProcessorBuilder(contextLazy.Value, nativeParakeet!)
-            : new WhisperProcessorBuilder(contextLazy.Value, nativeWhisper!);
+        var builder = modelFamily == WhisperModelFamily.Parakeet
+            ? new WhisperProcessorBuilder(context, nativeParakeet!)
+            : new WhisperProcessorBuilder(context, nativeWhisper!);
+        builder.Lifetime = lifetime;
+        builder.SelectedRuntime = SelectedRuntime;
+        return builder;
     }
 
-    public void Dispose()
-    {
-        if (wasDisposed)
-        {
-            return;
-        }
+    public void Dispose() => lifetime.Dispose();
 
-        // Even if the Lazy value was not created, we still need to free the context if it was eagerly initialized.
-        if ((contextLazy.IsValueCreated || isEagerlyInitialized) && contextLazy.Value != IntPtr.Zero)
+    private void ReleaseModel()
+    {
+        try
         {
-            if (modelFamily == WhisperModelFamily.Parakeet)
+            if (contextLazy.IsValueCreated && contextLazy.Value != IntPtr.Zero)
             {
-                nativeParakeet!.Parakeet_Free(contextLazy.Value);
-            }
-            else
-            {
-                nativeWhisper!.Whisper_Free(contextLazy.Value);
+                if (modelFamily == WhisperModelFamily.Parakeet)
+                {
+                    nativeParakeet!.Parakeet_Free(contextLazy.Value);
+                }
+                else
+                {
+                    nativeWhisper!.Whisper_Free(contextLazy.Value);
+                }
             }
         }
-        loader.Dispose();
-        wasDisposed = true;
+        finally
+        {
+            try
+            {
+                loader.Dispose();
+            }
+            finally
+            {
+                RuntimeLifetime.Release();
+            }
+        }
     }
 
     private IntPtr LoadNativeContext()
     {
+        using var call = RuntimeLifetime.EnterCall();
         return modelFamily == WhisperModelFamily.Parakeet
             ? loader.LoadNativeParakeetContext(nativeParakeet!)
             : loader.LoadNativeContext(nativeWhisper!);
