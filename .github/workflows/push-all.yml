@@ -39,13 +39,17 @@ jobs:
           fi
           echo "RELEASE_VERSION=${BASH_REMATCH[1]}" >> "$GITHUB_ENV"
 
-          # Check the whole batch before the first upload. NuGet.org rejects packages over ~250 MB.
+          # NuGetGallery's Web.config limits the whole HTTP request to 250 MiB.
+          # https://github.com/NuGet/NuGetGallery/blob/e7340a6efd1b81e20fbd6d1406575009b6685d80/src/NuGetGallery/Web.config#L394-L395
+          # Leave 1 KiB for the multipart boundary and headers used by dotnet nuget push.
+          request_limit=$((250 * 1024 * 1024))
+          package_limit=$((request_limit - 1024))
           oversized=0
           for package in nupkgs/*.{nupkg,snupkg}; do
             [[ -f "$package" ]] || continue
             bytes=$(wc -c < "$package")
-            if (( bytes > 250000000 )); then
-              echo "::error::$package is $bytes bytes and exceeds the 250 MB publishing limit."
+            if (( bytes > package_limit )); then
+              echo "::error::$package is $bytes bytes. Maximum package size is $package_limit bytes (250 MiB request minus 1 KiB for multipart framing)."
               oversized=1
             fi
           done

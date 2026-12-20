@@ -53,10 +53,16 @@ directory and uses the existing NuGet cache for third-party dependencies.
 It compares the published Metal and CUDA 12 assets with the native builds.
 
 Each platform package pins two fragments of its GGML CUDA library to its own
-version. Publish both fragments first. The consumer's MSBuild project joins them
-under its intermediate output directory, checks the SHA-256 digest and copies
-the library to the usual runtime path. A clean build needs intermediate space
-for one additional copy of each CUDA 12 library.
+version. Publish both fragments first. NuGet.org limits the HTTP request to
+250 MiB (262,144,000 bytes). CI reserves 1 KiB for multipart framing.
+
+MSBuild joins the fragments on the first regular build and checks SHA-256 while
+copying. The result is cached under `$(IntermediateOutputPath)cuda12/` by content
+hash. Incremental builds skip the join and hash check while the cached file is
+at least as new as both parts and the package targets. Editing C# alone reuses
+the cache. A clean build or a different intermediate directory (such as a new
+configuration or target framework) needs one extra copy per CUDA 12 library.
+Design-time builds skip assembly of the libraries.
 
 MAUI/mobile tooling
 - Follow the [mobile test setup](tests/README.md) to match the .NET workloads and Xcode version used in CI.

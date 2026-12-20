@@ -63,8 +63,26 @@ try {
     $config.Save("$temp/NuGet.Config")
     dotnet restore $project --configfile "$temp/NuGet.Config" --packages "$temp/cache" -p:NuGetAudit=false
     if ($LASTEXITCODE) { throw 'Runtime package restore failed' }
-    dotnet build $project --no-restore -c Release -p:CreateHardLinksForCopyFilesToOutputDirectoryIfPossible=true
-    if ($LASTEXITCODE) { throw 'Runtime package build failed' }
+    $cudaCache = "$temp/obj/Release/net10.0/cuda12"
+    dotnet msbuild $project -t:AssignTargetPaths -p:Configuration=Release -p:DesignTimeBuild=true
+    if ($LASTEXITCODE -or (Test-Path $cudaCache)) { throw 'Design-time build failed or created CUDA libraries' }
+
+    function Build-Consumer {
+        dotnet build $project --no-restore -c Release -p:CreateHardLinksForCopyFilesToOutputDirectoryIfPossible=true
+        if ($LASTEXITCODE) { throw 'Runtime package build failed' }
+    }
+    Build-Consumer
+    $cached = @(Get-ChildItem $cudaCache -Recurse -File -Filter '*ggml-cuda-*')
+    if ($cached.Count -ne 4) { throw "Expected four cached CUDA libraries, found $($cached.Count)" }
+
+    # Force a C# compilation while the CUDA inputs remain unchanged.
+    'public class Edited {}' | Set-Content "$temp/Edited.cs"
+    Build-Consumer
+    foreach ($file in $cached) {
+        if ((Get-Item $file.FullName).LastWriteTimeUtc -ne $file.LastWriteTimeUtc) {
+            throw "An incremental build rewrote $($file.Name)"
+        }
+    }
     dotnet publish $project --no-build -c Release -o "$temp/publish" -p:CreateHardLinksForPublishFilesIfPossible=true
     if ($LASTEXITCODE) { throw 'Runtime package publish failed' }
     foreach ($output in "$temp/bin/Release/net10.0", "$temp/publish") {

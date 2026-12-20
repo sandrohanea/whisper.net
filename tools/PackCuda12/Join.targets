@@ -15,15 +15,24 @@
         var temp = Destination + "." + Guid.NewGuid().ToString("N");
         try
         {
+            using (var sha = SHA256.Create())
             using (var output = File.Create(temp))
             {
+                // Hash while copying. Do not reread the entire library after joining it.
+                var buffer = new byte[64 * 1024];
                 foreach (var part in new[] { First, Second })
                     using (var input = File.OpenRead(part))
-                        input.CopyTo(output);
-                output.Position = 0;
-                using (var sha = SHA256.Create())
-                    if (BitConverter.ToString(sha.ComputeHash(output)).Replace("-", "") != ExpectedHash)
-                        throw new InvalidDataException("CUDA 12 package parts do not match " + Destination);
+                    {
+                        int count;
+                        while ((count = input.Read(buffer, 0, buffer.Length)) != 0)
+                        {
+                            sha.TransformBlock(buffer, 0, count, buffer, 0);
+                            output.Write(buffer, 0, count);
+                        }
+                    }
+                sha.TransformFinalBlock(buffer, 0, 0);
+                if (BitConverter.ToString(sha.Hash).Replace("-", "") != ExpectedHash)
+                    throw new InvalidDataException("CUDA 12 package parts do not match " + Destination);
             }
             if (File.Exists(Destination)) File.Delete(Destination);
             File.Move(temp, Destination);
@@ -32,13 +41,15 @@
       ]]></Code>
     </Task>
   </UsingTask>
+  <!-- MSBuild infers the items below on a cache hit without executing the join task. -->
   <Target Name="Join@KEY@" BeforeTargets="AssignTargetPaths"
           Inputs="$(@KEY@Part1);$(@KEY@Part2);$(MSBuildThisFileFullPath)"
           Outputs="$(IntermediateOutputPath)cuda12/@FOLDER@/@NAME@">
     <PropertyGroup>
       <_@KEY@File>$(IntermediateOutputPath)cuda12/@FOLDER@/@NAME@</_@KEY@File>
     </PropertyGroup>
-    <WhisperNetJoinCuda12 First="$(@KEY@Part1)" Second="$(@KEY@Part2)"
+    <WhisperNetJoinCuda12 Condition="'$(DesignTimeBuild)' != 'true'"
+                         First="$(@KEY@Part1)" Second="$(@KEY@Part2)"
                          Destination="$(_@KEY@File)" ExpectedHash="@HASH@" />
     <ItemGroup>
       <FileWrites Include="$(_@KEY@File)" />
