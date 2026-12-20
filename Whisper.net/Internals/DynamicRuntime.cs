@@ -40,12 +40,22 @@ internal sealed class DynamicRuntime
 
     internal static DynamicRuntime? Metadata(WhisperModelFamily family)
     {
-        if (Default(family) == null)
+#if NETSTANDARD
+        return null;
+#else
+        lock (RuntimeLifetime.Gate)
         {
-            return null;
+            // Metadata and VAD have no runtime selector. Follow an explicitly pinned custom
+            // build before consulting the package defaults, even after backend unload.
+            var customDirectory = shared is { packaged: false } ? shared.directory : null;
+            if (customDirectory == null && Default(family) == null)
+            {
+                return null;
+            }
+            var options = new WhisperFactoryOptions { ModelFamily = family };
+            return Select(new WhisperRuntime(customDirectory, [RuntimeLibrary.Cpu]), ref options, out _);
         }
-        var options = new WhisperFactoryOptions { ModelFamily = family };
-        return Select(WhisperFactory.WithRuntime(RuntimeLibrary.Cpu), ref options, out _);
+#endif
     }
 
     internal static DynamicRuntime Select(WhisperRuntime configuration, ref WhisperFactoryOptions options,

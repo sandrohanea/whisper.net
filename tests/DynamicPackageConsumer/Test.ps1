@@ -39,8 +39,19 @@ if ($AssetRoot) {
     }
     return
 }
-dotnet "$output/DynamicPackageConsumer.dll" "$env:WHISPER_TEST_MODEL_PATH/ggml-tiny-noquantization.bin"
+$model = "$env:WHISPER_TEST_MODEL_PATH/ggml-tiny-noquantization.bin"
+dotnet "$output/DynamicPackageConsumer.dll" $model
 if ($LASTEXITCODE) { throw 'Published consumer failed.' }
+
+# Each process pins one directory. Test an external build with and without packaged native assets.
+$custom = (Resolve-Path "$PSScriptRoot/../../build/dynamic/stage/core").Path
+$managed = New-Item -ItemType Directory -Path "$run/managed"
+Get-ChildItem $output -File | Copy-Item -Destination $managed.FullName
+foreach ($app in $output, $managed.FullName) {
+    dotnet "$app/DynamicPackageConsumer.dll" $model $custom "$env:WHISPER_TEST_MODEL_PATH/ggml-silero-v6.2.0.bin" "$PSScriptRoot/../TestData/kennedy.wav"
+    if ($LASTEXITCODE) { throw "Custom runtime consumer failed in $app." }
+}
+
 $log = dotnet build $project @properties --no-restore -p:MissingBackend=true -c Release 2>&1
 $log | Write-Output
 if (!$LASTEXITCODE) { throw 'Expected missing backend errors.' }
