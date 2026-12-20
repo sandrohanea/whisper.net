@@ -40,6 +40,20 @@ Native runtime usage during development
 - Managed tests in this repository: Run `dotnet run --project tools/RestoreNativeLibraries` once per worktree. The tool reuses its shared cache, and `--check`, `--force`, `--no-cache`, and `--cache-dir` provide diagnostics and cache control.
 - Local native builds: If you change native code and want to test locally, see the section “Building The Runtime” for build instructions. Ensure your output layout matches the expected runtimes folders (./runtimes/*) so the loader can probe them.
 
+### Packaging CUDA 12
+
+`PackAll` and `make nuget` use PowerShell 7 and the .NET SDK to run
+`tools/PackCuda12/Pack.ps1`. To pack only the four CUDA 12 platform packages
+and their eight dependencies, run `pwsh -File tools/PackCuda12/Pack.ps1 -Version 1.9.6`
+with the desired version and native builds in `runtimes/`. Run
+`pwsh -File tools/PackCuda12/Test.ps1 -Version 1.9.6` to verify the results offline.
+
+Each platform package pins two fragments of its GGML CUDA library to its own
+version. Publish both fragments first. The consumer's MSBuild project joins them
+under its intermediate output directory, checks the SHA-256 digest and copies
+the library to the usual runtime path. A clean build needs intermediate space
+for one additional copy of each CUDA 12 library.
+
 MAUI/mobile tooling
 - Follow the [mobile test setup](tests/README.md) to match the .NET workloads and Xcode version used in CI.
 - Android: Install Java 21 and the Android SDK, create an emulator, and optionally use Dotnet XHarness to drive tests. Docs: https://github.com/dotnet/xharness

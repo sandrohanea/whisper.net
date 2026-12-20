@@ -1,0 +1,49 @@
+<Project xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
+  <UsingTask TaskName="WhisperNetJoinCuda12" TaskFactory="RoslynCodeTaskFactory"
+             AssemblyFile="$(MSBuildToolsPath)/Microsoft.Build.Tasks.Core.dll">
+    <ParameterGroup>
+      <First Required="true" />
+      <Second Required="true" />
+      <Destination Required="true" />
+      <ExpectedHash Required="true" />
+    </ParameterGroup>
+    <Task>
+      <Using Namespace="System.IO" />
+      <Using Namespace="System.Security.Cryptography" />
+      <Code Type="Fragment" Language="cs"><![CDATA[
+        Directory.CreateDirectory(Path.GetDirectoryName(Destination));
+        var temp = Destination + "." + Guid.NewGuid().ToString("N");
+        try
+        {
+            using (var output = File.Create(temp))
+            {
+                foreach (var part in new[] { First, Second })
+                    using (var input = File.OpenRead(part))
+                        input.CopyTo(output);
+                output.Position = 0;
+                using (var sha = SHA256.Create())
+                    if (BitConverter.ToString(sha.ComputeHash(output)).Replace("-", "") != ExpectedHash)
+                        throw new InvalidDataException("CUDA 12 package parts do not match " + Destination);
+            }
+            if (File.Exists(Destination)) File.Delete(Destination);
+            File.Move(temp, Destination);
+        }
+        finally { File.Delete(temp); }
+      ]]></Code>
+    </Task>
+  </UsingTask>
+  <Target Name="Join@KEY@" BeforeTargets="AssignTargetPaths"
+          Inputs="$(@KEY@Part1);$(@KEY@Part2);$(MSBuildThisFileFullPath)"
+          Outputs="$(IntermediateOutputPath)cuda12/@FOLDER@/@NAME@">
+    <PropertyGroup>
+      <_@KEY@File>$(IntermediateOutputPath)cuda12/@FOLDER@/@NAME@</_@KEY@File>
+    </PropertyGroup>
+    <WhisperNetJoinCuda12 First="$(@KEY@Part1)" Second="$(@KEY@Part2)"
+                         Destination="$(_@KEY@File)" ExpectedHash="@HASH@" />
+    <ItemGroup>
+      <FileWrites Include="$(_@KEY@File)" />
+      <None Include="$(_@KEY@File)" Visible="false" Pack="true" PackageCopyToOutput="true"
+            CopyToOutputDirectory="PreserveNewest" TargetPath="@PATH@" />
+    </ItemGroup>
+  </Target>
+</Project>

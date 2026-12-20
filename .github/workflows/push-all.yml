@@ -30,7 +30,7 @@ jobs:
           name: nupkgs
           path: nupkgs
 
-      - name: Validate release version before publishing
+      - name: Validate release version and package sizes before publishing
         run: |
           packages=(nupkgs/Whisper.net.[0-9]*.nupkg)
           if [[ ${#packages[@]} != 1 || ! ${packages[0]} =~ ^nupkgs/Whisper\.net\.([0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z-]+(\.[0-9A-Za-z-]+)*)?)\.nupkg$ ]]; then
@@ -38,6 +38,18 @@ jobs:
             exit 1
           fi
           echo "RELEASE_VERSION=${BASH_REMATCH[1]}" >> "$GITHUB_ENV"
+
+          # Check the whole batch before the first upload. NuGet.org rejects packages over ~250 MB.
+          oversized=0
+          for package in nupkgs/*.{nupkg,snupkg}; do
+            [[ -f "$package" ]] || continue
+            bytes=$(wc -c < "$package")
+            if (( bytes > 250000000 )); then
+              echo "::error::$package is $bytes bytes and exceeds the 250 MB publishing limit."
+              oversized=1
+            fi
+          done
+          exit "$oversized"
 
       - name: NuGet login (OIDC → temp API key)
         uses: NuGet/login@8d196754b4036150537f80ac539e15c2f1028841
@@ -49,8 +61,37 @@ jobs:
         env:
           NUGET_API_KEY: ${{ steps.nuget-login.outputs.NUGET_API_KEY }}
         run: |
-          # dotnet nuget push also uploads the matching .snupkg from the same directory.
-          dotnet nuget push ./nupkgs/*.nupkg --source https://api.nuget.org/v3/index.json --api-key "$NUGET_API_KEY"
+          # Push separately so a transient failure retries only the affected package.
+          # dotnet also uploads the matching .snupkg. A lost response can leave the package published.
+          transient='status code[^:]*: (408|429|5[0-9]{2})\b|timed? out|timeout|connection (reset|refused|closed)|temporary failure in name resolution'
+          # Publish the fragments before their platform packages and AllRuntimes last.
+          shopt -s nullglob
+          packages=(nupkgs/*.Cuda12.*.Part[12].*.nupkg)
+          packages+=(nupkgs/*.Cuda12.{Linux,Windows}.[0-9]*.nupkg)
+          for package in nupkgs/*.nupkg; do
+            case "$package" in
+              *.Cuda12.Linux.*|*.Cuda12.Windows.*|*/Whisper.net.AllRuntimes.*) continue ;;
+            esac
+            packages+=("$package")
+          done
+          packages+=(nupkgs/Whisper.net.AllRuntimes.*.nupkg)
+          for package in "${packages[@]}"; do
+            for attempt in 1 2 3; do
+              if output=$(dotnet nuget push "$package" --source https://api.nuget.org/v3/index.json \
+                --api-key "$NUGET_API_KEY" --skip-duplicate --force-english-output 2>&1); then
+                echo "$output"
+                break
+              fi
+              echo "$output"
+              if (( attempt == 3 )) || ! grep -Eiq "$transient" <<< "$output"; then
+                echo "::error::Failed to publish $package after $attempt attempt(s)."
+                exit 1
+              fi
+              delay=$((10 * attempt))
+              echo "::warning::Retrying $package in $delay seconds."
+              sleep "$delay"
+            done
+          done
 
       - name: Tag release
         run: |

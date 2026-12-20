@@ -281,8 +281,7 @@ function PackAll([Parameter(Mandatory = $true)] [string]$Version) {
     nuget pack runtimes/Whisper.net.Runtime.Cuda.Linux.nuspec -Version $Version -OutputDirectory ./nupkgs
     nuget pack runtimes/Whisper.net.Runtime.Cuda.Windows.nuspec -Version $Version -OutputDirectory ./nupkgs
     nuget pack runtimes/Whisper.net.Runtime.Cuda.nuspec -Version $Version -OutputDirectory ./nupkgs
-    nuget pack runtimes/Whisper.net.Runtime.Cuda12.Linux.nuspec -Version $Version -OutputDirectory ./nupkgs
-    nuget pack runtimes/Whisper.net.Runtime.Cuda12.Windows.nuspec -Version $Version -OutputDirectory ./nupkgs
+    & "$PSScriptRoot/tools/PackCuda12/Pack.ps1" -Version $Version
     nuget pack runtimes/Whisper.net.Runtime.Cuda12.nuspec -Version $Version -OutputDirectory ./nupkgs
     nuget pack runtimes/Whisper.net.Runtime.Vulkan.nuspec -Version $Version -OutputDirectory ./nupkgs
     nuget pack runtimes/Whisper.net.Runtime.OpenVino.nuspec -Version $Version -OutputDirectory ./nupkgs
@@ -293,8 +292,6 @@ function PackAll([Parameter(Mandatory = $true)] [string]$Version) {
     nuget pack runtimes/Whisper.net.Runtime.Parakeet.Cuda.Linux.nuspec -Version $Version -OutputDirectory ./nupkgs
     nuget pack runtimes/Whisper.net.Runtime.Parakeet.Cuda.Windows.nuspec -Version $Version -OutputDirectory ./nupkgs
     nuget pack runtimes/Whisper.net.Runtime.Parakeet.Cuda.nuspec -Version $Version -OutputDirectory ./nupkgs
-    nuget pack runtimes/Whisper.net.Runtime.Parakeet.Cuda12.Linux.nuspec -Version $Version -OutputDirectory ./nupkgs
-    nuget pack runtimes/Whisper.net.Runtime.Parakeet.Cuda12.Windows.nuspec -Version $Version -OutputDirectory ./nupkgs
     nuget pack runtimes/Whisper.net.Runtime.Parakeet.Cuda12.nuspec -Version $Version -OutputDirectory ./nupkgs
     nuget pack runtimes/Whisper.net.Runtime.Parakeet.Vulkan.nuspec -Version $Version -OutputDirectory ./nupkgs
     nuget pack runtimes/Whisper.net.AllRuntimes.nuspec -Version $Version -OutputDirectory ./nupkgs
