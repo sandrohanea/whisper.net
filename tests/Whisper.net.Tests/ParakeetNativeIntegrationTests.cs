@@ -1,6 +1,7 @@
 // Licensed under the MIT license: https://opensource.org/licenses/MIT
 
 using System.Security.Cryptography;
+using Microsoft.Extensions.AI;
 using Xunit;
 
 namespace Whisper.net.Tests;
@@ -78,6 +79,24 @@ public class ParakeetNativeIntegrationTests
         var transcript = string.Concat(segments.Select(segment => segment.Text));
         Assert.Contains("nation should commit", transcript, StringComparison.OrdinalIgnoreCase);
     }
+
+#pragma warning disable MEAI001 // Speech-to-text APIs are experimental.
+    [EnvironmentFact("PARAKEET_TEST_MODEL_PATH")]
+    public async Task SpeechToTextClient_TranscribesAndRejectsWhisperOnlyOptions()
+    {
+        var modelPath = Environment.GetEnvironmentVariable("PARAKEET_TEST_MODEL_PATH")!;
+        using var client = new WhisperSpeechToTextClient(modelPath, new WhisperFactoryOptions
+        {
+            ModelFamily = WhisperModelFamily.Parakeet
+        });
+
+        using var audio = await TestDataProvider.OpenFileStreamAsync("kennedy.wav");
+        var response = await client.GetTextAsync(audio);
+        Assert.Equal(Path.GetFileName(modelPath), response.ModelId);
+        Assert.Contains("nation should commit", response.Text, StringComparison.OrdinalIgnoreCase);
+        await Assert.ThrowsAsync<NotSupportedException>(() => client.GetTextAsync(Stream.Null, new SpeechToTextOptions().WithTranslate()));
+    }
+#pragma warning restore MEAI001
 
     private sealed class EnvironmentFactAttribute : FactAttribute
     {

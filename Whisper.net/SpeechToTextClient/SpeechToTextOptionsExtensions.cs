@@ -608,198 +608,231 @@ public static class SpeechToTextOptionsExtensions
         return options;
     }
 
-    internal static WhisperProcessor BuildWhisperProcessor(this SpeechToTextOptions? options, WhisperFactory factory)
+    internal static (string? Language, bool Translate) GetLanguageSettings(this SpeechToTextOptions options)
     {
-        var processorBuilder = factory.CreateBuilder();
-
-        if (options is null)
+        var language = options.SpeechLanguage;
+        if (GetAdditionalProperty<string>(LanguageKey, options, out var overrideLanguage) && !string.IsNullOrWhiteSpace(overrideLanguage))
         {
-            return processorBuilder.Build();
+            language = overrideLanguage;
         }
 
-        if (!string.IsNullOrWhiteSpace(options?.SpeechLanguage))
+        if (GetAdditionalProperty<bool>(LanguageDetectionKey, options, out var detect) && detect)
         {
-            processorBuilder.WithLanguage(options!.SpeechLanguage!);
+            language = "auto";
         }
 
-        if (GetAdditionalProperty<int>(AudioContextSizeKey, options!, out var audioContextSize))
+        language = NormalizeLanguage(language);
+        var target = NormalizeLanguage(options.TextLanguage);
+        if (target is null || target == language)
         {
-            processorBuilder.WithAudioContextSize(audioContextSize);
+            return (language, false);
         }
 
-        if (GetAdditionalProperty<bool>(BeamSearchSamplingStrategyKey, options!, out var beamSearchSamplingStrategy) && beamSearchSamplingStrategy)
+        if (target != "en")
         {
-            processorBuilder.WithBeamSearchSamplingStrategy();
+            throw new NotSupportedException("Whisper only supports translation to English. Omit TextLanguage for transcription.");
         }
 
-        if (GetAdditionalProperty<TimeSpan>(DurationKey, options!, out var duration))
+        return (language, true);
+    }
+
+    private static string? NormalizeLanguage(string? language)
+    {
+        if (string.IsNullOrWhiteSpace(language))
         {
-            processorBuilder.WithDuration(duration);
+            return null;
         }
 
-        if (GetAdditionalProperty<OnEncoderBeginEventHandler>(EncoderBeginHandlerKey, options!, out var encoderBeginHandler) && encoderBeginHandler != null)
+        // Whisper expects the primary language code for regional tags such as en-US.
+        var value = language!.Trim().ToLowerInvariant();
+        var separator = value.IndexOf('-');
+        if (separator > 0)
         {
-            processorBuilder.WithEncoderBeginHandler(encoderBeginHandler);
+            value = value.Substring(0, separator);
         }
 
-        if (GetAdditionalProperty<float>(EntropyThresholdKey, options!, out var entropyThreshold))
-        {
-            processorBuilder.WithEntropyThreshold(entropyThreshold);
-        }
+        return value == "english" ? "en" : value;
+    }
 
-        if (GetAdditionalProperty<bool>(GreedySamplingStrategyKey, options!, out var greedySamplingStrategy) && greedySamplingStrategy)
-        {
-            processorBuilder.WithGreedySamplingStrategy();
-        }
-
-        if (GetAdditionalProperty<string>(LanguageKey, options!, out var language) && !string.IsNullOrEmpty(language))
-        {
-            processorBuilder.WithLanguage(language!);
-        }
-
-        if (GetAdditionalProperty<bool>(LanguageDetectionKey, options!, out var languageDetection) && languageDetection)
+    internal static void ApplyTo(this SpeechToTextOptions options, WhisperProcessorBuilder processorBuilder,
+        (string? Language, bool Translate) settings)
+    {
+        var (language, translate) = settings;
+        if (language == "auto")
         {
             processorBuilder.WithLanguageDetection();
         }
-
-        if (GetAdditionalProperty<float>(LengthPenaltyKey, options!, out var lengthPenalty))
+        else if (language is not null)
         {
-            processorBuilder.WithLengthPenalty(lengthPenalty);
+            processorBuilder.WithLanguage(language);
         }
 
-        if (GetAdditionalProperty<float>(LogProbThresholdKey, options!, out var logProbThreshold))
-        {
-            processorBuilder.WithLogProbThreshold(logProbThreshold);
-        }
-
-        if (GetAdditionalProperty<float>(MaxInitialTsKey, options!, out var maxInitialTs))
-        {
-            processorBuilder.WithMaxInitialTs(maxInitialTs);
-        }
-
-        if (GetAdditionalProperty<int>(MaxSegmentLengthKey, options!, out var maxSegmentLength))
-        {
-            processorBuilder.WithMaxSegmentLength(maxSegmentLength);
-        }
-
-        if (GetAdditionalProperty<int>(MaxLastTextTokensKey, options!, out var maxLastTextTokens))
-        {
-            processorBuilder.WithMaxLastTextTokens(maxLastTextTokens);
-        }
-
-        if (GetAdditionalProperty<int>(MaxTokensPerSegmentKey, options!, out var maxTokensPerSegment))
-        {
-            processorBuilder.WithMaxTokensPerSegment(maxTokensPerSegment);
-        }
-
-        if (GetAdditionalProperty<bool>(NoContextKey, options!, out var noContext) && noContext)
-        {
-            processorBuilder.WithNoContext();
-        }
-
-        if (GetAdditionalProperty<float>(NoSpeechThresholdKey, options!, out var noSpeechThreshold))
-        {
-            processorBuilder.WithNoSpeechThreshold(noSpeechThreshold);
-        }
-
-        if (GetAdditionalProperty<TimeSpan>(OffsetKey, options!, out var offset))
-        {
-            processorBuilder.WithOffset(offset);
-        }
-
-        if (GetAdditionalProperty<string>(OpenVinoEncoderPathKey, options!, out var openVinoEncoderPath))
-        {
-            GetAdditionalProperty<string>(OpenVinoDeviceKey, options!, out var openVinoDevice);
-            GetAdditionalProperty<string>(OpenVinoCachePathKey, options!, out var openVinoCachePath);
-            processorBuilder.WithOpenVinoEncoder(openVinoEncoderPath, openVinoDevice, openVinoCachePath);
-        }
-
-        if (GetAdditionalProperty<bool>(SuppressBlankKey, options!, out var suppressBlank) && !suppressBlank)
-        {
-            processorBuilder.WithoutSuppressBlank();
-        }
-
-        if (GetAdditionalProperty<bool>(StringPoolKey, options!, out var useStringPool) && !useStringPool)
-        {
-            processorBuilder.WithoutStringPool();
-        }
-
-        if (GetAdditionalProperty<bool>(PrintProgressKey, options!, out var printProgress) && printProgress)
-        {
-            processorBuilder.WithPrintProgress();
-        }
-
-        if (GetAdditionalProperty<bool>(PrintTimestampsKey, options!, out var printTimestamps) && printTimestamps)
-        {
-            processorBuilder.WithPrintTimestamps();
-        }
-
-        if (GetAdditionalProperty<bool>(PrintSpecialTokensKey, options!, out var printSpecialTokens) && printSpecialTokens)
-        {
-            processorBuilder.WithPrintSpecialTokens();
-        }
-
-        if (GetAdditionalProperty<bool>(PrintResultsKey, options!, out var printResults) && printResults)
-        {
-            processorBuilder.WithPrintResults();
-        }
-
-        if (GetAdditionalProperty<bool>(ProbabilitiesKey, options!, out var probabilities) && probabilities)
-        {
-            processorBuilder.WithProbabilities();
-        }
-
-        if (GetAdditionalProperty<OnProgressHandler>(ProgressHandlerKey, options!, out var progressHandler) && progressHandler != null)
-        {
-            processorBuilder.WithProgressHandler(progressHandler);
-        }
-
-        if (GetAdditionalProperty<OnSegmentEventHandler>(SegmentEventHandlerKey, options!, out var segmentEventHandler) && segmentEventHandler != null)
-        {
-            processorBuilder.WithSegmentEventHandler(segmentEventHandler);
-        }
-
-        if (GetAdditionalProperty<IStringPool>(StringPoolKey, options!, out var stringPool) && stringPool != null)
-        {
-            processorBuilder.WithStringPool(stringPool);
-        }
-
-        if (GetAdditionalProperty<float>(TemperatureKey, options!, out var temperature))
-        {
-            processorBuilder.WithTemperature(temperature);
-        }
-
-        if (GetAdditionalProperty<float>(TemperatureIncKey, options!, out var temperatureInc))
-        {
-            processorBuilder.WithTemperatureInc(temperatureInc);
-        }
-
-        if (GetAdditionalProperty<int>(ThreadsKey, options!, out var threads))
-        {
-            processorBuilder.WithThreads(threads);
-        }
-
-        if (GetAdditionalProperty<bool>(TokenTimestampsKey, options!, out var tokenTimestamps) && tokenTimestamps)
-        {
-            processorBuilder.WithTokenTimestamps();
-        }
-
-        if (GetAdditionalProperty<float>(TokenTimestampsSumThresholdKey, options!, out var tokenTimestampsSumThreshold))
-        {
-            processorBuilder.WithTokenTimestampsSumThreshold(tokenTimestampsSumThreshold);
-        }
-
-        if (GetAdditionalProperty<float>(TokenTimestampsThresholdKey, options!, out var tokenTimestampsThreshold))
-        {
-            processorBuilder.WithTokenTimestampsThreshold(tokenTimestampsThreshold);
-        }
-
-        if (!string.IsNullOrWhiteSpace(options?.TextLanguage))
+        if (translate)
         {
             processorBuilder.WithTranslate();
         }
 
-        return processorBuilder.Build();
+        if (GetAdditionalProperty<int>(AudioContextSizeKey, options, out var audioContextSize))
+        {
+            processorBuilder.WithAudioContextSize(audioContextSize);
+        }
+
+        if (GetAdditionalProperty<bool>(BeamSearchSamplingStrategyKey, options, out var beamSearchSamplingStrategy) && beamSearchSamplingStrategy)
+        {
+            processorBuilder.WithBeamSearchSamplingStrategy();
+        }
+
+        if (GetAdditionalProperty<TimeSpan>(DurationKey, options, out var duration))
+        {
+            processorBuilder.WithDuration(duration);
+        }
+
+        if (GetAdditionalProperty<OnEncoderBeginEventHandler>(EncoderBeginHandlerKey, options, out var encoderBeginHandler) && encoderBeginHandler != null)
+        {
+            processorBuilder.WithEncoderBeginHandler(encoderBeginHandler);
+        }
+
+        if (GetAdditionalProperty<float>(EntropyThresholdKey, options, out var entropyThreshold))
+        {
+            processorBuilder.WithEntropyThreshold(entropyThreshold);
+        }
+
+        if (GetAdditionalProperty<bool>(GreedySamplingStrategyKey, options, out var greedySamplingStrategy) && greedySamplingStrategy)
+        {
+            processorBuilder.WithGreedySamplingStrategy();
+        }
+
+        if (GetAdditionalProperty<float>(LengthPenaltyKey, options, out var lengthPenalty))
+        {
+            processorBuilder.WithLengthPenalty(lengthPenalty);
+        }
+
+        if (GetAdditionalProperty<float>(LogProbThresholdKey, options, out var logProbThreshold))
+        {
+            processorBuilder.WithLogProbThreshold(logProbThreshold);
+        }
+
+        if (GetAdditionalProperty<float>(MaxInitialTsKey, options, out var maxInitialTs))
+        {
+            processorBuilder.WithMaxInitialTs(maxInitialTs);
+        }
+
+        if (GetAdditionalProperty<int>(MaxSegmentLengthKey, options, out var maxSegmentLength))
+        {
+            processorBuilder.WithMaxSegmentLength(maxSegmentLength);
+        }
+
+        if (GetAdditionalProperty<int>(MaxLastTextTokensKey, options, out var maxLastTextTokens))
+        {
+            processorBuilder.WithMaxLastTextTokens(maxLastTextTokens);
+        }
+
+        if (GetAdditionalProperty<int>(MaxTokensPerSegmentKey, options, out var maxTokensPerSegment))
+        {
+            processorBuilder.WithMaxTokensPerSegment(maxTokensPerSegment);
+        }
+
+        if (GetAdditionalProperty<bool>(NoContextKey, options, out var noContext) && noContext)
+        {
+            processorBuilder.WithNoContext();
+        }
+
+        if (GetAdditionalProperty<float>(NoSpeechThresholdKey, options, out var noSpeechThreshold))
+        {
+            processorBuilder.WithNoSpeechThreshold(noSpeechThreshold);
+        }
+
+        if (GetAdditionalProperty<TimeSpan>(OffsetKey, options, out var offset))
+        {
+            processorBuilder.WithOffset(offset);
+        }
+
+        if (GetAdditionalProperty<string>(OpenVinoEncoderPathKey, options, out var openVinoEncoderPath))
+        {
+            GetAdditionalProperty<string>(OpenVinoDeviceKey, options, out var openVinoDevice);
+            GetAdditionalProperty<string>(OpenVinoCachePathKey, options, out var openVinoCachePath);
+            processorBuilder.WithOpenVinoEncoder(openVinoEncoderPath, openVinoDevice, openVinoCachePath);
+        }
+
+        if (GetAdditionalProperty<bool>(SuppressBlankKey, options, out var suppressBlank) && !suppressBlank)
+        {
+            processorBuilder.WithoutSuppressBlank();
+        }
+
+        if (GetAdditionalProperty<bool>(StringPoolKey, options, out var useStringPool) && !useStringPool)
+        {
+            processorBuilder.WithoutStringPool();
+        }
+
+        if (GetAdditionalProperty<bool>(PrintProgressKey, options, out var printProgress) && printProgress)
+        {
+            processorBuilder.WithPrintProgress();
+        }
+
+        if (GetAdditionalProperty<bool>(PrintTimestampsKey, options, out var printTimestamps) && printTimestamps)
+        {
+            processorBuilder.WithPrintTimestamps();
+        }
+
+        if (GetAdditionalProperty<bool>(PrintSpecialTokensKey, options, out var printSpecialTokens) && printSpecialTokens)
+        {
+            processorBuilder.WithPrintSpecialTokens();
+        }
+
+        if (GetAdditionalProperty<bool>(PrintResultsKey, options, out var printResults) && printResults)
+        {
+            processorBuilder.WithPrintResults();
+        }
+
+        if (GetAdditionalProperty<bool>(ProbabilitiesKey, options, out var probabilities) && probabilities)
+        {
+            processorBuilder.WithProbabilities();
+        }
+
+        if (GetAdditionalProperty<OnProgressHandler>(ProgressHandlerKey, options, out var progressHandler) && progressHandler != null)
+        {
+            processorBuilder.WithProgressHandler(progressHandler);
+        }
+
+        if (GetAdditionalProperty<OnSegmentEventHandler>(SegmentEventHandlerKey, options, out var segmentEventHandler) && segmentEventHandler != null)
+        {
+            processorBuilder.WithSegmentEventHandler(segmentEventHandler);
+        }
+
+        if (GetAdditionalProperty<IStringPool>(StringPoolKey, options, out var stringPool) && stringPool != null)
+        {
+            processorBuilder.WithStringPool(stringPool);
+        }
+
+        if (GetAdditionalProperty<float>(TemperatureKey, options, out var temperature))
+        {
+            processorBuilder.WithTemperature(temperature);
+        }
+
+        if (GetAdditionalProperty<float>(TemperatureIncKey, options, out var temperatureInc))
+        {
+            processorBuilder.WithTemperatureInc(temperatureInc);
+        }
+
+        if (GetAdditionalProperty<int>(ThreadsKey, options, out var threads))
+        {
+            processorBuilder.WithThreads(threads);
+        }
+
+        if (GetAdditionalProperty<bool>(TokenTimestampsKey, options, out var tokenTimestamps) && tokenTimestamps)
+        {
+            processorBuilder.WithTokenTimestamps();
+        }
+
+        if (GetAdditionalProperty<float>(TokenTimestampsSumThresholdKey, options, out var tokenTimestampsSumThreshold))
+        {
+            processorBuilder.WithTokenTimestampsSumThreshold(tokenTimestampsSumThreshold);
+        }
+
+        if (GetAdditionalProperty<float>(TokenTimestampsThresholdKey, options, out var tokenTimestampsThreshold))
+        {
+            processorBuilder.WithTokenTimestampsThreshold(tokenTimestampsThreshold);
+        }
     }
 
     private static bool GetAdditionalProperty<T>(string propertyName, SpeechToTextOptions options, out T? value)
