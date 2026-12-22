@@ -10,7 +10,7 @@
     <summary>Vulkan dotnet runtimes for Whisper.</summary>
     <description>Whisper.net.Runtime.Vulkan contains the native runtime libraries to enable Whisper on .NET with Whisper.net and Vulkan</description>
     <tags>whisper;vulkan;gpu;</tags>
-    <projectUrl>https://github.com/sandrohanea/whisper.net</projectUrl>
+    <projectUrl>https://sandro.rocks/whisper.net/</projectUrl>
     <license type="expression">MIT</license>
     <readme>content/readme.md</readme>
   </metadata>

@@ -7,7 +7,7 @@
     <Version>1.10.0-development</Version>
     <Authors>Sandro Hanea</Authors>
     <Description>Cross-platform dotnet bindings for Whisper.</Description>
-    <PackageProjectUrl>https://github.com/sandrohanea/whisper.net</PackageProjectUrl>
+    <PackageProjectUrl>https://sandro.rocks/whisper.net/</PackageProjectUrl>
     <RepositoryUrl>https://github.com/sandrohanea/whisper.net</RepositoryUrl>
     <RepositoryType>GIT</RepositoryType>
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>

@@ -62,7 +62,7 @@ function New-BackendPackage([string]$Id, [string]$Component, [string[]]$Rids,
     <version>$Version</version>
     <authors>Sandro Hanea</authors>
     <license type="expression">MIT</license>
-    <projectUrl>https://github.com/sandrohanea/whisper.net</projectUrl>
+    <projectUrl>https://sandro.rocks/whisper.net/</projectUrl>
     <description>Dynamic ggml $Component support shared by Whisper and Parakeet on desktop .NET.</description>
     <dependencies>$deps</dependencies>
   </metadata>
