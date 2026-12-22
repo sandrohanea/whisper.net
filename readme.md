@@ -41,12 +41,6 @@ To install a specific runtime, you can install them individually and combine the
     <PackageReference Include="Whisper.net.Runtime" Version="1.9.6" />
 ```
 
-## GPT for Whisper
-
-We also have a custom-built GPT inside ChatGPT, which can help you with information based on this code, previous issues, and releases. Available [here](https://chat.openai.com/g/g-GQU8iEnAa-whisper-net-helper).
-
-Please try to ask it before publishing a new question here, as it can help you a lot faster.
-
 ## Runtimes Description
 
 Whisper.net comes with multiple runtimes to support different platforms and hardware acceleration. Below are the available runtimes:

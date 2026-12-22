@@ -7,9 +7,6 @@ assignees: ''
 
 ---
 
-**ChatGPT discussion**
- - [ ] I asked [Whisper.net Helper](https://chat.openai.com/g/g-GQU8iEnAa-whisper-net-helper) and it couldn't help me, here is the discussion link: 
-
 **Describe the bug**
 A clear and concise description of what the bug is.
 
