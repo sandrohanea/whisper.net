@@ -39,11 +39,14 @@ public class SpeechToTextClientContractTests
     public async Task PreCancelledRequests_DoNotCreateFactory()
     {
         using var client = new WhisperSpeechToTextClient(UnexpectedFactory);
-        var token = new CancellationToken(canceled: true);
+        using var cancellation = new CancellationTokenSource();
+        cancellation.Cancel();
+        var token = cancellation.Token;
         var batch = await Assert.ThrowsAnyAsync<OperationCanceledException>(
             () => client.GetTextAsync(Stream.Null, cancellationToken: token));
         await using var updates = client.GetStreamingTextAsync(Stream.Null).GetAsyncEnumerator(token);
-        var streaming = await Assert.ThrowsAnyAsync<OperationCanceledException>(() => updates.MoveNextAsync().AsTask());
+        // On .NET Framework, AsTask() can discard the source token for a cancelled ValueTask.
+        var streaming = await Assert.ThrowsAnyAsync<OperationCanceledException>(async () => await updates.MoveNextAsync());
 
         Assert.Equal(token, batch.CancellationToken);
         Assert.Equal(token, streaming.CancellationToken);
@@ -59,7 +62,7 @@ public class SpeechToTextClientContractTests
 
         await Assert.ThrowsAsync<NotSupportedException>(() => client.GetTextAsync(Stream.Null, options));
         await using var updates = client.GetStreamingTextAsync(Stream.Null, options).GetAsyncEnumerator();
-        await Assert.ThrowsAsync<NotSupportedException>(() => updates.MoveNextAsync().AsTask());
+        await Assert.ThrowsAsync<NotSupportedException>(async () => await updates.MoveNextAsync());
     }
 
     [Theory]
