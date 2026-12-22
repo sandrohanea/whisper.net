@@ -3,6 +3,8 @@
 using System.Diagnostics;
 using System.IO.Compression;
 using System.Net;
+using System.Security.Cryptography;
+using System.Text;
 
 const string RepositoryName = "sandrohanea/whisper.net";
 const string AssetName = "native-runtimes.zip";
@@ -19,14 +21,18 @@ try
     var repositoryRoot = options.RepositoryRoot is null
         ? await RunGitAsync(Directory.GetCurrentDirectory(), "rev-parse", "--show-toplevel")
         : Path.GetFullPath(options.RepositoryRoot);
-    var nativeCommit = await RunGitAsync(repositoryRoot, "rev-parse", "--short=7", "HEAD:whisper.cpp");
-    var tag = $"preview-nativelibs-{nativeCommit}";
+    // Match .github/scripts/native-preview.sh using Git object IDs, independent of checkout line endings.
+    var nativeCommit = await RunGitAsync(repositoryRoot, "rev-parse", "HEAD:whisper.cpp");
+    var inputs = await File.ReadAllLinesAsync(Path.Combine(repositoryRoot, ".github", "scripts", "native-inputs.txt"));
+    var entries = await RunGitAsync(repositoryRoot, ["ls-files", "--stage", "-z", "--", .. inputs]);
+    var fingerprint = Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(entries)));
+    var tag = $"preview-nativelibs-{nativeCommit[..7]}-{fingerprint[..12]}";
     var releaseUrl = $"https://github.com/{RepositoryName}/releases/download/{tag}/{AssetName}";
     var runtimesDirectory = Path.Combine(repositoryRoot, "runtimes");
     var cacheRoot = options.CacheDirectory is null
         ? await GetDefaultCacheRootAsync(repositoryRoot)
         : Path.GetFullPath(options.CacheDirectory);
-    var cacheEntry = Path.Combine(cacheRoot, nativeCommit);
+    var cacheEntry = Path.Combine(cacheRoot, tag);
 
     Console.WriteLine($"Native runtimes: whisper.cpp {nativeCommit}");
     Console.WriteLine(options.NoCache ? "Cache: disabled" : $"Cache: {cacheEntry}");
@@ -69,7 +75,7 @@ try
         else
         {
             Directory.CreateDirectory(cacheRoot);
-            var lockPath = Path.Combine(cacheRoot, $"{nativeCommit}.lock");
+            var lockPath = Path.Combine(cacheRoot, $"{tag}.lock");
             await using var cacheLock = await AcquireCacheLockAsync(lockPath);
 
             if (options.Force && Directory.Exists(cacheEntry))
@@ -84,7 +90,7 @@ try
                     Directory.Delete(cacheEntry, recursive: true);
                 }
 
-                var stagingDirectory = Path.Combine(cacheRoot, $".{nativeCommit}.partial-{Environment.ProcessId}-{Guid.NewGuid():N}");
+                var stagingDirectory = Path.Combine(cacheRoot, $".{tag}.partial-{Environment.ProcessId}-{Guid.NewGuid():N}");
                 try
                 {
                     await DownloadAndExtractAsync(releaseUrl, stagingDirectory);
@@ -161,6 +167,7 @@ static async Task<string> RunGitAsync(string workingDirectory, params string[] a
     {
         WorkingDirectory = workingDirectory,
         RedirectStandardOutput = true,
+        StandardOutputEncoding = Encoding.UTF8,
         RedirectStandardError = true,
         UseShellExecute = false
     };
@@ -394,7 +401,7 @@ internal sealed record Options(
     {
         Console.WriteLine(
             """
-            Restore the preview native libraries matching the pinned whisper.cpp revision.
+            Restore the preview native libraries matching the pinned whisper.cpp revision and native build inputs.
 
             Usage:
               dotnet run --project tools/RestoreNativeLibraries -- [options]

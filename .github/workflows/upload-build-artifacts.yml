@@ -30,14 +30,15 @@ jobs:
       - name: Publish or refresh preview release
         uses: ncipollo/release-action@339a81892b84b4eeb0f6e744e4574d79d0d9b8dd
         with:
-          tag: preview-nativelibs-${{ steps.release-info.outputs.commit }}
-          name: Preview NativeLibs ${{ steps.release-info.outputs.date }} (${{ steps.release-info.outputs.commit }})
+          tag: ${{ steps.release-info.outputs.tag }}
+          commit: ${{ github.sha }}
+          name: ${{ steps.release-info.outputs.tag }}
           artifacts: native-runtimes.zip
           prerelease: true
           allowUpdates: true
           replacesArtifacts: true
           artifactErrorsFailBuild: true
           body: |
-            These are the native libraries built from [whisper.cpp](https://github.com/ggml-org/whisper.cpp) at commit `${{ steps.release-info.outputs.commit }}`.
+            These are the native libraries built from [whisper.cpp](https://github.com/ggml-org/whisper.cpp) at commit `${{ steps.release-info.outputs.commit }}` using [the build scripts](https://github.com/${{ github.repository }}/tree/${{ github.sha }}).
 
             This release was automatically generated on `${{ steps.release-info.outputs.date }}`.

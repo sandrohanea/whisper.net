@@ -15,6 +15,6 @@ When working in this repository, prefer the project skills under `.github/skills
 
 ## Repository hygiene
 
-The preview native libs are published by `.github/workflows/upload-build-artifacts.yml` as prerelease tags named `preview-nativelibs-<whisper.cpp short sha>` with an asset named `native-runtimes.zip`.
+The preview native libs are published by `.github/workflows/upload-build-artifacts.yml` as prerelease tags named `preview-nativelibs-<whisper.cpp short sha>-<12-character native input fingerprint>` with an asset named `native-runtimes.zip`.
 
 Do not commit downloaded native binaries, model files, or packed NuGet artifacts unless the task explicitly asks to update those artifacts.

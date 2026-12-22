@@ -1,17 +1,16 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-# Use the gitlink and tracked blob IDs so neither job needs a submodule checkout.
-# A preview tag can outlive several changes to the build scripts.
-inputs=(
-    whisper.cpp .gitmodules windows-scripts.ps1 cmake
-    '*CMakeLists.txt' '*CMake*Presets.json' '*.cmake' '*[Mm]akefile*' '*.mk'
-    .github/actions '.github/workflows/*-native-build.yml'
-    .github/workflows/build-all.yml .github/workflows/upload-build-artifacts.yml
-    .github/scripts/native-preview.sh
-)
-pin=$(git rev-parse --short=7 HEAD:whisper.cpp)
-key=$(git ls-files --stage -z -- "${inputs[@]}" | git hash-object --stdin)
+# Match tools/RestoreNativeLibraries. Hash Git's NUL-delimited index entries
+# so checkout line endings and submodule initialization do not affect the tag.
+inputs=()
+while IFS= read -r path; do
+    inputs+=("$path")
+done < .github/scripts/native-inputs.txt
+pin=$(git rev-parse HEAD:whisper.cpp)
+key=$(git ls-files --stage -z -- "${inputs[@]}" | shasum -a 256)
+key=${key%% *}
+tag="preview-nativelibs-${pin:0:7}-${key:0:12}"
 archive=native-runtimes.zip
 
 # Check both engines and the platforms consumed by the managed test jobs.
@@ -34,7 +33,7 @@ check_runtimes() {
 }
 
 restore_preview() {
-    local url="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/releases/download/preview-nativelibs-$pin"
+    local url="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/releases/download/$tag"
     curl -fsSL --retry 2 --max-time 300 -o "$archive" "$url/$archive" || return 1
     [[ $(unzip -p "$archive" runtime-artifacts/native-inputs) == "$key" ]] || return 1
 
@@ -48,6 +47,7 @@ case "$1" in
     pack)
         check_runtimes
         echo "commit=$pin" >> "$GITHUB_OUTPUT"
+        echo "tag=$tag" >> "$GITHUB_OUTPUT"
         echo "$key" > runtime-artifacts/native-inputs
         # Keep project files from the checkout and optional CUDA builds out of the preview.
         zip -qr "$archive" runtime-artifacts -x '*.targets' '*.props' '*.Cuda*/*'
@@ -57,11 +57,11 @@ case "$1" in
         if ! git diff --quiet HEAD^1 HEAD -- "${inputs[@]}"; then
             echo "Native inputs changed or the base is unavailable. Rebuilding."
         elif restore_preview; then
-            echo "Reusing native preview for $pin."
+            echo "Reusing $tag."
             echo "reuse=true" >> "$GITHUB_OUTPUT"
             exit 0
         else
-            echo "No complete matching native preview for $pin. Rebuilding."
+            echo "No complete matching archive for $tag. Rebuilding."
         fi
         echo "reuse=false" >> "$GITHUB_OUTPUT"
         ;;

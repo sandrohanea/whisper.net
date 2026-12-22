@@ -19,16 +19,10 @@ Do not use this shortcut for changes under `whisper.cpp`, native build scripts, 
 
 The `.github/workflows/upload-build-artifacts.yml` workflow:
 
-1. Reads the pinned `whisper.cpp` short commit SHA.
-2. Creates a prerelease tag named `preview-nativelibs-<sha>`.
+1. Reads the pinned `whisper.cpp` commit and fingerprints the Git entries listed in `.github/scripts/native-inputs.txt`.
+2. Creates a prerelease tag named `preview-nativelibs-<short sha>-<12-character input fingerprint>`.
 3. Uploads one release asset named `native-runtimes.zip`.
 4. Stores the merged native build outputs inside the archive under `runtime-artifacts/`.
-
-Example release:
-
-```text
-https://github.com/sandrohanea/whisper.net/releases/tag/preview-nativelibs-f24588a
-```
 
 ## Restore workflow
 
@@ -38,7 +32,7 @@ Run from the repository root on Windows, macOS, or Linux:
 dotnet run --project tools/RestoreNativeLibraries
 ```
 
-The restorer derives the release tag from the pinned `whisper.cpp` gitlink. It caches each revision under `.whisper/native-runtimes/` in the primary checkout so linked worktrees do not download the same release repeatedly. Concurrent processes use a cache lock and publish completed entries atomically.
+The restorer derives the release tag from the pinned `whisper.cpp` gitlink and native input fingerprint. It caches each preview under `.whisper/native-runtimes/` in the primary checkout so linked worktrees do not download the same release repeatedly. Concurrent processes use a cache lock and publish completed entries atomically.
 
 Useful diagnostics and overrides:
 
