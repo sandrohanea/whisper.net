@@ -1,0 +1,17 @@
+whisper.cpp
+.gitmodules
+windows-scripts.ps1
+cmake
+*CMakeLists.txt
+*CMake*Presets.json
+*.cmake
+*[Mm]akefile*
+*.mk
+.github/actions
+.github/workflows/*-native-build.yml
+.github/workflows/build-all.yml
+.github/workflows/upload-build-artifacts.yml
+.github/scripts/native-preview.sh
+.github/scripts/native-inputs.txt
+.github/scripts/Test-NativePreview.ps1
+runtimes/dynamic/Assets.ps1

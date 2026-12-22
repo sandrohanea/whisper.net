@@ -10,16 +10,46 @@ permissions:
 on:
    push:
       branches: ["main"]
-      paths-ignore:
-         - "website/**"
-         - ".github/workflows/deploy-website.yml"
+      paths: &build-paths
+         - "Whisper.net*/**"
+         - "examples/**"
+         - "tests/**"
+         - "tools/**"
+         - "runtimes/**"
+         - "**/*.cs"
+         - "**/*.csproj"
+         - "**/*.sln*"
+         - "**/*.props"
+         - "**/*.targets"
+         - "nuget.config"
+         - "global.json"
+         - ".editorconfig"
+         - "whisper.cpp"
+         - ".gitmodules"
+         - "cmake/**"
+         - "**/CMakeLists.txt"
+         - "**/CMake*Presets.json"
+         - "**/*.cmake"
+         - "**/*[Mm]akefile*"
+         - "**/*.mk"
+         - "windows-scripts.ps1"
+         - ".github/actions/**"
+         - ".github/scripts/**"
+         - ".github/workflows/**"
+         - "!.github/workflows/deploy-website.yml"
+         - "!website/**"
+         - "!docs/**"
+         - "!**/*.md"
+         - "Whisper.net.Analyzers/AnalyzerReleases.*.md"
    pull_request:
       branches: ["main"]
-      paths-ignore:
-         - "website/**"
-         - ".github/workflows/deploy-website.yml"
+      paths: *build-paths
    workflow_dispatch:
       inputs:
+         RebuildNative:
+            description: 'Rebuild all native runtimes instead of using the matching preview.'
+            type: boolean
+            default: true
          BuildCuda:
             description: 'Enable CUDA runtimes libraries build.'
             required: true
@@ -37,51 +67,118 @@ jobs:
    codeql-github-actions:
       uses: ./.github/workflows/codeql-github-actions.yml
 
+   native:
+      runs-on: ubuntu-latest
+      outputs:
+         reuse: ${{ steps.restore.outputs.reuse }}
+         commit: ${{ steps.identity.outputs.commit }}
+         fingerprint: ${{ steps.identity.outputs.fingerprint }}
+         tag: ${{ steps.identity.outputs.tag }}
+      steps:
+         - uses: actions/checkout@v6
+           with:
+              fetch-depth: 2
+              persist-credentials: false
+
+         - uses: actions/setup-dotnet@v5
+           with:
+              dotnet-version: 10.0.x
+
+         - name: Resolve native preview identity
+           id: identity
+           run: dotnet run --project tools/RestoreNativeLibraries -- --write-identity "$GITHUB_OUTPUT"
+
+         - name: Restore matching native preview or select a full build
+           id: restore
+           if: >-
+              github.event_name != 'schedule' && !inputs.RebuildNative &&
+              inputs.BuildCuda != 'true' && (inputs.BuildConfig || 'Release') == 'Release'
+           env:
+              NATIVE_FINGERPRINT: ${{ steps.identity.outputs.fingerprint }}
+              PREVIEW_TAG: ${{ steps.identity.outputs.tag }}
+           run: bash .github/scripts/native-preview.sh restore
+
+         - uses: actions/upload-artifact@v6
+           if: steps.restore.outputs.reuse == 'true'
+           with:
+              name: preview-runtimes
+              path: runtime-artifacts/Whisper.net.Runtime*/**
+              if-no-files-found: error
+              retention-days: 1
+
+         - uses: actions/upload-artifact@v6
+           if: steps.restore.outputs.reuse == 'true'
+           with:
+              name: preview-dynamic
+              path: runtime-artifacts/dynamic/core
+              if-no-files-found: error
+              retention-days: 1
+
    dynamic:
-      needs: download-models-for-tests
+      needs: [native, download-models-for-tests]
       uses: ./.github/workflows/dynamic-native-build.yml
+      with:
+         ReuseNative: ${{ needs.native.outputs.reuse == 'true' }}
 
    android:
+      needs: native
+      if: needs.native.outputs.reuse != 'true'
       uses: ./.github/workflows/android-native-build.yml
       with:
          BuildConfig: ${{ inputs.BuildConfig || 'Release'}}
 
    macos:
+      needs: native
+      if: needs.native.outputs.reuse != 'true'
       uses: ./.github/workflows/macos-native-build.yml
       with:
          BuildConfig: ${{ inputs.BuildConfig || 'Release'}}
 
    ios:
+      needs: native
+      if: needs.native.outputs.reuse != 'true'
       uses: ./.github/workflows/ios-native-build.yml
       with:
          BuildConfig: ${{ inputs.BuildConfig || 'Release'}}
 
    windows:
+      needs: native
+      if: needs.native.outputs.reuse != 'true'
       uses: ./.github/workflows/windows-native-build.yml
       with:
          BuildConfig: ${{ inputs.BuildConfig || 'Release'}}
 
    windows-no-avx:
+      needs: native
+      if: needs.native.outputs.reuse != 'true'
       uses: ./.github/workflows/windows-noavx-native-build.yml
       with:
          BuildConfig: ${{ inputs.BuildConfig || 'Release'}}
 
    wasm:
+      needs: native
+      if: needs.native.outputs.reuse != 'true'
       uses: ./.github/workflows/wasm-native-build.yml
       with:
          BuildConfig: ${{ inputs.BuildConfig || 'Release'}}
 
    linux:
+      needs: native
+      if: needs.native.outputs.reuse != 'true'
       uses: ./.github/workflows/linux-native-build.yml
       with:
          BuildConfig: ${{ inputs.BuildConfig || 'Release'}}
 
    linux-no-avx:
+      needs: native
+      if: needs.native.outputs.reuse != 'true'
       uses: ./.github/workflows/linux-noavx-native-build.yml
       with:
          BuildConfig: ${{ inputs.BuildConfig || 'Release'}}
 
    linux-vulkan:
+      needs: native
+      if: needs.native.outputs.reuse != 'true'
       uses: ./.github/workflows/linux-vulkan-native-build.yml
       with:
          BuildConfig: ${{ inputs.BuildConfig || 'Release'}}
@@ -93,11 +190,15 @@ jobs:
          BuildConfig: ${{ inputs.BuildConfig || 'Release'}}
 
    windows-vulkan:
+      needs: native
+      if: needs.native.outputs.reuse != 'true'
       uses: ./.github/workflows/windows-vulkan-native-build.yml
       with:
          BuildConfig: ${{ inputs.BuildConfig || 'Release'}}
 
    windows-openvino:
+      needs: native
+      if: needs.native.outputs.reuse != 'true'
       uses: ./.github/workflows/windows-openvino-native-build.yml
       with:
          BuildConfig: ${{ inputs.BuildConfig || 'Release'}}
@@ -109,11 +210,15 @@ jobs:
          BuildConfig: ${{ inputs.BuildConfig || 'Release'}}
 
    linux-openvino:
+      needs: native
+      if: needs.native.outputs.reuse != 'true'
       uses: ./.github/workflows/linux-openvino-native-build.yml
       with:
          BuildConfig: ${{ inputs.BuildConfig || 'Release'}}
 
    macos-coreml:
+      needs: native
+      if: needs.native.outputs.reuse != 'true'
       uses: ./.github/workflows/macos-coreml-native-build.yml
       with:
          BuildConfig: ${{ inputs.BuildConfig || 'Release'}}
@@ -121,38 +226,31 @@ jobs:
    download-models-for-tests:
      uses: ./.github/workflows/download-models-for-tests.yml
 
-
+   # Native jobs are intentionally skipped on a preview hit. Still require the
+   # restore and model jobs to succeed before starting any managed build.
    dotnet-noavx:
-     needs:
-       - windows-no-avx
-       - linux-no-avx
-       - download-models-for-tests
-     uses: ./.github/workflows/dotnet-noavx.yml
+      needs: [native, windows-no-avx, linux-no-avx, download-models-for-tests]
+      if: &managed-ready >-
+         !cancelled() && needs.native.result == 'success' &&
+         needs.download-models-for-tests.result == 'success' &&
+         (needs.native.outputs.reuse == 'true' || success())
+      uses: ./.github/workflows/dotnet-noavx.yml
 
    dotnet-build:
-      needs:
-         - android
-         - macos
-         - ios
-         - windows
-         - wasm
-         - linux
-         - download-models-for-tests
+      needs: [native, android, macos, ios, windows, wasm, linux, download-models-for-tests]
+      if: *managed-ready
       uses: ./.github/workflows/dotnet.yml
 
    dotnet-maui-build-and-test:
-      needs:
-         - android
-         - macos
-         - ios
-         - windows
-         - wasm
-         - linux
-         - download-models-for-tests
+      needs: [native, android, macos, ios, windows, wasm, linux, download-models-for-tests]
+      if: *managed-ready
       uses: ./.github/workflows/dotnet-maui.yml
 
    upload-build-artifacts:
       needs:
+         - native
+         - dynamic
+         - macos-coreml
          - android
          - macos
          - ios
@@ -166,8 +264,13 @@ jobs:
          - windows-no-avx
          - linux-no-avx
       if: >
+         needs.native.outputs.reuse != 'true' &&
          (github.event_name == 'push' || github.event_name == 'workflow_dispatch') &&
-         (github.ref == 'refs/heads/main')
+         github.ref == 'refs/heads/main' && (inputs.BuildConfig || 'Release') == 'Release'
       permissions:
         contents: write
       uses: ./.github/workflows/upload-build-artifacts.yml
+      with:
+         commit: ${{ needs.native.outputs.commit }}
+         fingerprint: ${{ needs.native.outputs.fingerprint }}
+         tag: ${{ needs.native.outputs.tag }}

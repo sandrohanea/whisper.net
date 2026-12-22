@@ -18,7 +18,7 @@ Devcontainer (optional)
   - Optional: Vulkan/CUDA/OpenVINO tools if working on those runtimes
 - Cache nuget packages via a mapped host directory (e.g., /home/vscode/.nuget/packages) for faster restores.
 - Ensure submodules are initialized if you plan to build native code: git submodule update --init --recursive
-- Native runtime download: Run `dotnet run --project tools/RestoreNativeLibraries` to populate `./runtimes` from the preview release matching the pinned `whisper.cpp` revision. Linked Git worktrees share the download cache in the primary checkout's `.whisper/native-runtimes/` directory.
+- Native runtime download: Run `dotnet run --project tools/RestoreNativeLibraries` to populate `./runtimes` from the preview release matching the pinned `whisper.cpp` revision and native build inputs. Linked Git worktrees share the download cache in the primary checkout's `.whisper/native-runtimes/` directory.
   - Link: TODO add link to repository devcontainer template (e.g., .devcontainer folder) once published.
 
 Editors and IDEs

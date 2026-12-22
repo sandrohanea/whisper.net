@@ -5,6 +5,16 @@ permissions:
 
 on:
   workflow_call:
+    inputs:
+      commit:
+        type: string
+        required: true
+      fingerprint:
+        type: string
+        required: true
+      tag:
+        type: string
+        required: true
 
 jobs:
   upload-artifacts:
@@ -12,49 +22,35 @@ jobs:
     steps:
       - uses: actions/checkout@v6
         with:
-          submodules: true
+          persist-credentials: false
 
-      - name: Set release info
-        id: release-info
-        run: |
-          echo "date=$(date -u +'%Y%m%d-%H%M')" >> "$GITHUB_OUTPUT"
-          echo "commit=$(git -C whisper.cpp rev-parse --short HEAD)" >> "$GITHUB_OUTPUT"
-
-      - name: Check for existing release with same commit
-        id: check-release
-        run: |
-          TAG="preview-nativelibs-${{ steps.release-info.outputs.commit }}"
-          echo "Checking if release with tag $TAG exists..."
-          if gh release view "$TAG" --json tagName &>/dev/null; then
-            echo "release_exists=true" >> "$GITHUB_OUTPUT"
-          else
-            echo "release_exists=false" >> "$GITHUB_OUTPUT"
-          fi
-        env:
-          GH_TOKEN: ${{ github.token }}
-
-      - name: Download Artifacts
-        if: steps.check-release.outputs.release_exists != 'true'
-        id: download-artifact
+      - name: Download native builds
         uses: actions/download-artifact@v7
         with:
+          pattern: '{*-build,dynamic-core-*,dynamic-vulkan-*}'
           merge-multiple: true
           path: runtime-artifacts
 
-      - name: Zip Artifacts
-        if: steps.check-release.outputs.release_exists != 'true'
+      - name: Validate and zip native runtimes
+        id: release-info
+        env:
+          NATIVE_FINGERPRINT: ${{ inputs.fingerprint }}
         run: |
-          zip -r native-runtimes.zip runtime-artifacts
+          echo "date=$(date -u +'%Y%m%d-%H%M')" >> "$GITHUB_OUTPUT"
+          bash .github/scripts/native-preview.sh pack
 
-      - name: Create preview release
-        if: steps.check-release.outputs.release_exists != 'true'
+      - name: Publish or refresh preview release
         uses: ncipollo/release-action@339a81892b84b4eeb0f6e744e4574d79d0d9b8dd
         with:
-          tag: preview-nativelibs-${{ steps.release-info.outputs.commit }}
-          name: Preview NativeLibs ${{ steps.release-info.outputs.date }} (${{ steps.release-info.outputs.commit }})
+          tag: ${{ inputs.tag }}
+          commit: ${{ github.sha }}
+          name: ${{ inputs.tag }}
           artifacts: native-runtimes.zip
           prerelease: true
+          allowUpdates: true
+          replacesArtifacts: true
+          artifactErrorsFailBuild: true
           body: |
-            These are the native libraries built from [whisper.cpp](https://github.com/ggml-org/whisper.cpp) at commit `${{ steps.release-info.outputs.commit }}`.
+            These are the native libraries built from [whisper.cpp](https://github.com/ggml-org/whisper.cpp) at commit `${{ inputs.commit }}` using [the build scripts](https://github.com/${{ github.repository }}/tree/${{ github.sha }}).
 
             This release was automatically generated on `${{ steps.release-info.outputs.date }}`.

@@ -61,9 +61,15 @@ Most features depend on native runtimes placed under `runtimes/Whisper.net.Runti
 dotnet run --project tools/RestoreNativeLibraries
 ```
 
-The restorer selects the preview release matching the pinned `whisper.cpp` revision. By default, it downloads and extracts each revision once under the primary checkout's `.whisper/native-runtimes/` cache, which is shared by all linked Git worktrees. It then copies the artifacts into the current worktree. Use `--check` to inspect the current state, `--force` to replace a damaged cache entry, or `--no-cache` to use a temporary download.
+The restorer selects `preview-nativelibs-<whisper.cpp short SHA>-<12-character input fingerprint>`. CI runs the restorer with `--write-identity` to compute the same tag from the [native inputs](.github/scripts/native-inputs.txt) without downloading any binaries. By default, the tool downloads and extracts each preview once under the primary checkout's `.whisper/native-runtimes/` cache, which is shared by all linked Git worktrees. It then copies the artifacts into the current worktree. Use `--check` to inspect the current state, `--force` to replace a damaged cache entry, or `--no-cache` to use a temporary download.
 
 Preview artifacts are only suitable for managed-only development. The `Makefile` documents how to build each runtime manually. If you modify native code, native build inputs, or runtime packaging, re-run the relevant make targets (e.g. `make linux`, `make windows`, `make wasm`) and update the copied binaries in `runtimes/` accordingly.
+
+### Native builds in CI
+
+PRs targeting `main` and pushes to `main` reuse the preview for .NET changes when the pinned `whisper.cpp` revision and native build inputs match. Changes to CMake, Makefiles, `windows-scripts.ps1`, the submodule or native build workflows trigger a full native build. CI also rebuilds if the preview is missing or fails validation. Documentation-only changes skip this workflow.
+
+To force a build, run **CI (Native + dotnet)** with **RebuildNative** checked. Scheduled runs, non-Release configurations and **BuildCuda** runs always rebuild. CUDA remains opt-in. Only full Release builds on pushes or manual runs on `main` publish previews. Changing a native input creates a new tag and local cache entry even when the pin stays the same. Rebuilding identical inputs refreshes the same tag. PRs use the matching preview or their own build artifacts and never publish releases.
 
 ## Building the managed code
 Restore and build from the solution root:
