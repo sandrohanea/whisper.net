@@ -10,7 +10,7 @@
     <summary>Windows CUDA native runtime for Parakeet.</summary>
     <description>Whisper.net.Runtime.Parakeet.Cuda.Windows enables Parakeet GPU processing with the current CUDA runtime on Windows.</description>
     <tags>whisper;parakeet;cuda;gpu;cublas;windows</tags>
-    <projectUrl>https://github.com/sandrohanea/whisper.net</projectUrl>
+    <projectUrl>https://sandro.rocks/whisper.net/</projectUrl>
     <license type="expression">MIT</license>
     <readme>content/readme.md</readme>
   </metadata>

@@ -5,7 +5,7 @@
     <version>$version$</version>
     <authors>Sandro Hanea</authors>
     <license type="expression">MIT</license>
-    <projectUrl>https://github.com/sandrohanea/whisper.net</projectUrl>
+    <projectUrl>https://sandro.rocks/whisper.net/</projectUrl>
     <description>Binary fragment for @PARENT@. Reference @PARENT@ to restore both parts and assemble the CUDA 12 library at build time.</description>
     <readme>content/readme.md</readme>
     <tags>whisper cuda12</tags>

@@ -10,7 +10,7 @@
     <summary>All native runtimes for Whisper.net.</summary>
     <description>Whisper.net.AllRuntimes includes the native Whisper and Parakeet runtime package families for CPU and supported GPU backends.</description>
     <tags>whisper;parakeet;cuda;vulkan;gpu;cpu;</tags>
-    <projectUrl>https://github.com/sandrohanea/whisper.net</projectUrl>
+    <projectUrl>https://sandro.rocks/whisper.net/</projectUrl>
     <license type="expression">MIT</license>
     <readme>content/readme.md</readme>
     <dependencies>

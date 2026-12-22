@@ -10,7 +10,7 @@
     <summary>No-AVX native runtimes for Parakeet.</summary>
     <description>Whisper.net.Runtime.Parakeet.NoAvx contains CPU runtime libraries for Parakeet without AVX optimizations.</description>
     <tags>whisper;parakeet;noavx;linux;windows</tags>
-    <projectUrl>https://github.com/sandrohanea/whisper.net</projectUrl>
+    <projectUrl>https://sandro.rocks/whisper.net/</projectUrl>
     <license type="expression">MIT</license>
     <readme>content/readme.md</readme>
   </metadata>
