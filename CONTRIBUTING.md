@@ -65,6 +65,12 @@ The restorer selects the preview release matching the pinned `whisper.cpp` revis
 
 Preview artifacts are only suitable for managed-only development. The `Makefile` documents how to build each runtime manually. If you modify native code, native build inputs, or runtime packaging, re-run the relevant make targets (e.g. `make linux`, `make windows`, `make wasm`) and update the copied binaries in `runtimes/` accordingly.
 
+### Native builds in CI
+
+PRs targeting `main` and pushes to `main` reuse the preview for .NET changes when the pinned `whisper.cpp` revision and native build inputs match. Changes to CMake, Makefiles, `windows-scripts.ps1`, the submodule or native build workflows trigger a full native build. CI also rebuilds if the preview is missing or fails validation. Documentation-only changes skip this workflow.
+
+To force a build, run **CI (Native + dotnet)** with **RebuildNative** checked. Scheduled runs, non-Release configurations and **BuildCuda** runs always rebuild. CUDA remains opt-in. A full Release build on a push or manual run on `main` refreshes the preview even when the pin stays the same. In that case, use `--force` to refresh an existing local cache.
+
 ## Building the managed code
 Restore and build from the solution root:
 

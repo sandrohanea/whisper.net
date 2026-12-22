@@ -29,6 +29,7 @@ jobs:
         id: download-artifact
         uses: actions/download-artifact@v7
         with:
+          pattern: '{*-build,test-models,preview-runtimes}'
           merge-multiple: true
           path: runtimes
 
@@ -86,6 +87,7 @@ jobs:
         id: download-artifact
         uses: actions/download-artifact@v7
         with:
+          pattern: '{*-build,test-models,preview-runtimes}'
           merge-multiple: true
           path: runtimes
 
@@ -159,6 +161,7 @@ jobs:
         id: download-artifact
         uses: actions/download-artifact@v7
         with:
+          pattern: '{*-build,test-models,preview-runtimes}'
           merge-multiple: true
           path: runtimes
 

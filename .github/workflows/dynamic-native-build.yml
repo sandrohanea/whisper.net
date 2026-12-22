@@ -5,6 +5,10 @@ permissions:
 
 on:
   workflow_call:
+    inputs:
+      ReuseNative:
+        type: boolean
+        default: false
 
 jobs:
   dynamic:
@@ -24,7 +28,7 @@ jobs:
     steps:
       - uses: actions/checkout@v6
         with:
-          submodules: true
+          submodules: ${{ !inputs.ReuseNative }}
           persist-credentials: false
 
       - uses: actions/setup-dotnet@v5
@@ -33,13 +37,27 @@ jobs:
             10.0.x
             11.0.x
 
+      - uses: actions/download-artifact@v7
+        if: inputs.ReuseNative
+        with:
+          name: preview-dynamic
+          path: build/preview
+
+      - name: Stage the preview for this platform
+        if: inputs.ReuseNative
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force build/dynamic/stage
+          Move-Item "build/preview/$env:RID" build/dynamic/stage/core
+
       - name: Build a shared core and both engines
+        if: ${{ !inputs.ReuseNative }}
         run: |
           cmake -S cmake/dynamic -B build/dynamic -DCMAKE_BUILD_TYPE=Release
           cmake --build build/dynamic --config Release --target stage-runtime --parallel 3
 
       - name: Add an optimized CPU module alongside the portable baseline
-        if: endsWith(matrix.rid, '-x64')
+        if: ${{ !inputs.ReuseNative && endsWith(matrix.rid, '-x64') }}
         shell: pwsh
         run: |
           cmake -S cmake/dynamic -B build/avx2 -DCMAKE_BUILD_TYPE=Release -DWHISPER_PLUGIN=avx2
@@ -83,6 +101,7 @@ jobs:
           if-no-files-found: error
 
       - name: Stage native assets
+        if: ${{ !inputs.ReuseNative }}
         shell: pwsh
         run: |
           $dir = "build/upload/dynamic/core/$env:RID"
@@ -90,6 +109,7 @@ jobs:
           Copy-Item build/dynamic/stage/core/* $dir
 
       - uses: actions/upload-artifact@v6
+        if: ${{ !inputs.ReuseNative }}
         with:
           name: dynamic-core-${{ matrix.rid }}
           path: build/upload
