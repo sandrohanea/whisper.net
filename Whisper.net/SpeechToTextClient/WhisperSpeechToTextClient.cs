@@ -9,11 +9,18 @@ using Microsoft.Extensions.AI;
 namespace Whisper.net;
 
 /// <summary>
-/// Client for speech-to-text operations using Whisper models.
+/// Client for speech-to-text operations using Whisper or Parakeet models.
 /// </summary>
+/// <remarks>
+/// Input must be a 16 kHz PCM WAV stream. Each client uses a single model.
+/// <see cref="SpeechToTextOptions.RawRepresentationFactory"/> can return an
+/// <see cref="Action{WhisperProcessorBuilder}"/> to configure each request's builder
+/// before the explicit speech options are applied.
+/// </remarks>
 public sealed class WhisperSpeechToTextClient : ISpeechToTextClient
 {
     private readonly Func<WhisperFactory> _buildFactoryFunc;
+    private readonly SpeechToTextClientMetadata _metadata;
     private WhisperFactory? _factory;
     private readonly object _factoryLock = new();
     private bool _disposed;
@@ -23,7 +30,16 @@ public sealed class WhisperSpeechToTextClient : ISpeechToTextClient
     /// </summary>
     /// <param name="modelFileName">The path to the model file.</param>
     public WhisperSpeechToTextClient(string modelFileName)
-        : this(() => WhisperFactory.FromPath(modelFileName))
+        : this(modelFileName, WhisperFactoryOptions.Default)
+    {
+    }
+
+    /// <summary>
+    /// Creates a client for a model file and a specific engine configuration.
+    /// Only the file name is reported as the model ID.
+    /// </summary>
+    public WhisperSpeechToTextClient(string modelFileName, WhisperFactoryOptions factoryOptions)
+        : this(() => WhisperFactory.FromPath(modelFileName, factoryOptions), Path.GetFileName(modelFileName))
     {
     }
 
@@ -33,6 +49,14 @@ public sealed class WhisperSpeechToTextClient : ISpeechToTextClient
     /// <param name="buildFactoryFunc">A function that creates a WhisperFactory instance.</param>
     /// <exception cref="ArgumentNullException">Thrown when the factory builder is null.</exception>
     public WhisperSpeechToTextClient(Func<WhisperFactory> buildFactoryFunc)
+        : this(buildFactoryFunc, null)
+    {
+    }
+
+    /// <summary>
+    /// Creates a client with a lazy factory and an optional model ID for responses and telemetry.
+    /// </summary>
+    public WhisperSpeechToTextClient(Func<WhisperFactory> buildFactoryFunc, string? modelId)
     {
         if (buildFactoryFunc is null)
         {
@@ -40,6 +64,7 @@ public sealed class WhisperSpeechToTextClient : ISpeechToTextClient
         }
 
         _buildFactoryFunc = buildFactoryFunc;
+        _metadata = new SpeechToTextClientMetadata(providerName: "Whisper.net", defaultModelId: modelId);
     }
 
     /// <summary>
@@ -98,37 +123,38 @@ public sealed class WhisperSpeechToTextClient : ISpeechToTextClient
         }
     }
 
+    /// <inheritdoc/>
     public object? GetService(Type serviceType, object? serviceKey = null)
     {
-        throw new NotImplementedException();
+        if (serviceType is null)
+        {
+            throw new ArgumentNullException(nameof(serviceType));
+        }
+
+        if (serviceKey is not null)
+        {
+            return null;
+        }
+
+        if (serviceType == typeof(SpeechToTextClientMetadata))
+        {
+            return _metadata;
+        }
+
+        return serviceType.IsInstanceOfType(this) ? this : null;
     }
 
+    /// <inheritdoc/>
     public async IAsyncEnumerable<SpeechToTextResponseUpdate> GetStreamingTextAsync(Stream audioSpeechStream, SpeechToTextOptions? options = null, [EnumeratorCancellation] CancellationToken cancellationToken = default)
     {
-        if (_disposed)
-        {
-            throw new ObjectDisposedException(nameof(WhisperSpeechToTextClient));
-        }
-
-        if (audioSpeechStream is null)
-        {
-            throw new ArgumentNullException(nameof(audioSpeechStream));
-        }
-
-        await using var processor = options.BuildWhisperProcessor(GetFactory());
-
         var responseId = Guid.NewGuid().ToString();
-        await foreach (var segment in processor.ProcessAsync(audioSpeechStream, cancellationToken))
+        await foreach (var segment in GetSegmentsAsync(audioSpeechStream, options, cancellationToken).ConfigureAwait(false))
         {
-            if (cancellationToken.IsCancellationRequested)
-            {
-                break;
-            }
-
             yield return new SpeechToTextResponseUpdate(segment.Text)
             {
                 ResponseId = responseId,
-                Kind = SpeechToTextResponseUpdateKind.TextUpdating,
+                ModelId = _metadata.DefaultModelId,
+                Kind = SpeechToTextResponseUpdateKind.TextUpdated,
                 RawRepresentation = segment,
                 StartTime = segment.Start,
                 EndTime = segment.End
@@ -136,7 +162,28 @@ public sealed class WhisperSpeechToTextClient : ISpeechToTextClient
         }
     }
 
+    /// <inheritdoc/>
     public async Task<SpeechToTextResponse> GetTextAsync(Stream audioSpeechStream, SpeechToTextOptions? options = null, CancellationToken cancellationToken = default)
+    {
+        var segments = new List<SegmentData>();
+        var fullTranscription = new StringBuilder();
+        await foreach (var segment in GetSegmentsAsync(audioSpeechStream, options, cancellationToken).ConfigureAwait(false))
+        {
+            segments.Add(segment);
+            fullTranscription.Append(segment.Text);
+        }
+
+        return new SpeechToTextResponse(fullTranscription.ToString())
+        {
+            ResponseId = Guid.NewGuid().ToString(),
+            ModelId = _metadata.DefaultModelId,
+            StartTime = segments.FirstOrDefault()?.Start,
+            EndTime = segments.LastOrDefault()?.End,
+            RawRepresentation = segments
+        };
+    }
+
+    private async IAsyncEnumerable<SegmentData> GetSegmentsAsync(Stream audioSpeechStream, SpeechToTextOptions? options, [EnumeratorCancellation] CancellationToken cancellationToken)
     {
         if (_disposed)
         {
@@ -148,31 +195,26 @@ public sealed class WhisperSpeechToTextClient : ISpeechToTextClient
             throw new ArgumentNullException(nameof(audioSpeechStream));
         }
 
-        SpeechToTextResponse response = new();
-
-        await using var processor = options?.BuildWhisperProcessor(GetFactory()) ?? GetFactory().CreateBuilder().Build();
-
-        StringBuilder fullTranscription = new();
-        List<SegmentData> segments = [];
-
-        await foreach (var segment in processor.ProcessAsync(audioSpeechStream, cancellationToken))
+        cancellationToken.ThrowIfCancellationRequested();
+        if (options?.SpeechSampleRate is int sampleRate && sampleRate != 16000)
         {
-            if (cancellationToken.IsCancellationRequested)
-            {
-                break;
-            }
-
-            response.StartTime ??= segment.Start;
-            response.EndTime = segment.End;
-
-            segments.Add(segment);
-            fullTranscription.Append(segment.Text);
+            throw new NotSupportedException("Only 16 kHz WAV input is supported.");
         }
 
-        response.ResponseId = Guid.NewGuid().ToString();
-        response.RawRepresentation = segments;
-        response.Contents = [new TextContent(fullTranscription.ToString())];
+        var languageSettings = options?.GetLanguageSettings() ?? default;
+        var configure = options?.RawRepresentationFactory?.Invoke(this) as Action<WhisperProcessorBuilder>;
+        var builder = GetFactory().CreateBuilder();
+        configure?.Invoke(builder);
+        options?.ApplyTo(builder, languageSettings);
 
-        return response;
+        await using var processor = builder.Build();
+
+        await foreach (var segment in processor.ProcessAsync(audioSpeechStream, cancellationToken).ConfigureAwait(false))
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            yield return segment;
+        }
+
+        cancellationToken.ThrowIfCancellationRequested();
     }
 }

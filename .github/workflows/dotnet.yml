@@ -111,6 +111,7 @@ jobs:
       - name: Test
         run: |
           $env:WHISPER_TEST_MODEL_PATH = (Resolve-Path "./runtimes").Path
+          $env:PARAKEET_TEST_MODEL_PATH = Join-Path $env:WHISPER_TEST_MODEL_PATH "ggml-parakeet-tdt-0.6b-v3-q4_0.bin"
           dotnet test ./Whisper.net.slnx --no-build --logger "trx"
 
       - name: Publish and run Native AOT smoke test

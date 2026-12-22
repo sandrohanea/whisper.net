@@ -37,7 +37,7 @@ Offline/local model cache (no network)
 - Point tests to that directory:
   - `WHISPER_TEST_MODEL_PATH=/full/path/to/test-models`
 - The directory should contain model files such as `ggml-tiny-noquantization.bin`, `ggml-tiny-q5_0.bin`, `ggml-silero-v6.2.0.bin`, and `ggml-parakeet-tdt-0.6b-v3-q4_0.bin`.
-- CI runs the same downloader and publishes these files in the `test-models` artifact. The Linux Parakeet integration test consumes that artifact from `runtimes`, alongside the Whisper models.
+- CI runs the same downloader and publishes these files in the `test-models` artifact. Windows and Linux run the Parakeet integration tests with the model from that artifact in `runtimes`.
 
 Environment variables
 - HF_TOKEN (optional)

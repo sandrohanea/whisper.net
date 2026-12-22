@@ -423,6 +423,44 @@ await foreach (var result in processor.ProcessAsync(fileStream))
 }
 ```
 
+### Microsoft.Extensions.AI
+
+`WhisperSpeechToTextClient` implements `ISpeechToTextClient`. For dependency injection, logging and OpenTelemetry, add the `Microsoft.Extensions.AI` package to your host and register the client with its service collection.
+
+```csharp
+using Microsoft.Extensions.AI;
+using Microsoft.Extensions.DependencyInjection;
+using Whisper.net;
+
+#pragma warning disable MEAI001 // The speech-to-text APIs are experimental.
+services.AddSpeechToTextClient(_ => new WhisperSpeechToTextClient("models/ggml-tiny.bin"))
+    .UseLogging()
+    .UseOpenTelemetry();
+#pragma warning restore MEAI001
+```
+
+Inject `ISpeechToTextClient` and pass a 16 kHz PCM WAV stream to `GetTextAsync` or `GetStreamingTextAsync`. The caller owns the stream. Each streaming update represents one completed segment (`TextUpdated`) and includes its timestamps and original `SegmentData`.
+
+```csharp
+#pragma warning disable MEAI001
+var options = new SpeechToTextOptions
+{
+    SpeechLanguage = "en-US",
+    RawRepresentationFactory = _ => new Action<WhisperProcessorBuilder>(builder =>
+        builder.WithPrompt("Whisper.net").WithSingleSegment())
+};
+
+using var audio = File.OpenRead("speech.wav");
+var response = await client.GetTextAsync(audio, options);
+Console.WriteLine(response.Text);
+#pragma warning restore MEAI001
+```
+
+- Omit `TextLanguage` for transcription. Matching source and target languages also transcribe. Whisper supports translation to English with `WithTranslate()` or `TextLanguage = "en"`. Other translation targets throw `NotSupportedException`.
+- Return an `Action<WhisperProcessorBuilder>` from `RawRepresentationFactory` to configure the new builder for each request, including `WithGrammar`, `WithSuppressRegex` and `WithCarryInitialPrompt`. The client applies the speech options after the action.
+- For Parakeet, use `new WhisperSpeechToTextClient(path, new WhisperFactoryOptions { ModelFamily = WhisperModelFamily.Parakeet })` with a Parakeet runtime. Leave language selection, detection and translation unset.
+- The model ID in metadata and responses is the file name without its directory. For a custom factory, use `new WhisperSpeechToTextClient(() => WhisperFactory.FromPath(path), modelId: "tiny")` to supply a telemetry label. Without a label, the factory overload leaves the ID unset. Each client uses one model.
+
 ### Grammar constraints
 
 Use `WithGrammar` to guide Whisper decoding with GBNF rules, for example when recognizing a fixed set of voice commands:
