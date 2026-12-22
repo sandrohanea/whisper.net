@@ -71,17 +71,31 @@ jobs:
       runs-on: ubuntu-latest
       outputs:
          reuse: ${{ steps.restore.outputs.reuse }}
+         commit: ${{ steps.identity.outputs.commit }}
+         fingerprint: ${{ steps.identity.outputs.fingerprint }}
+         tag: ${{ steps.identity.outputs.tag }}
       steps:
          - uses: actions/checkout@v6
            with:
               fetch-depth: 2
               persist-credentials: false
 
+         - uses: actions/setup-dotnet@v5
+           with:
+              dotnet-version: 10.0.x
+
+         - name: Resolve native preview identity
+           id: identity
+           run: dotnet run --project tools/RestoreNativeLibraries -- --write-identity "$GITHUB_OUTPUT"
+
          - name: Restore matching native preview or select a full build
            id: restore
            if: >-
               github.event_name != 'schedule' && !inputs.RebuildNative &&
               inputs.BuildCuda != 'true' && (inputs.BuildConfig || 'Release') == 'Release'
+           env:
+              NATIVE_FINGERPRINT: ${{ steps.identity.outputs.fingerprint }}
+              PREVIEW_TAG: ${{ steps.identity.outputs.tag }}
            run: bash .github/scripts/native-preview.sh restore
 
          - uses: actions/upload-artifact@v6
@@ -256,3 +270,7 @@ jobs:
       permissions:
         contents: write
       uses: ./.github/workflows/upload-build-artifacts.yml
+      with:
+         commit: ${{ needs.native.outputs.commit }}
+         fingerprint: ${{ needs.native.outputs.fingerprint }}
+         tag: ${{ needs.native.outputs.tag }}

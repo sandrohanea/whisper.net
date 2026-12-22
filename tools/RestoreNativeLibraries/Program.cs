@@ -21,12 +21,20 @@ try
     var repositoryRoot = options.RepositoryRoot is null
         ? await RunGitAsync(Directory.GetCurrentDirectory(), "rev-parse", "--show-toplevel")
         : Path.GetFullPath(options.RepositoryRoot);
-    // Match .github/scripts/native-preview.sh using Git object IDs, independent of checkout line endings.
+
+    // Hash Git index entries so checkout line endings and submodule initialization do not affect the tag.
     var nativeCommit = await RunGitAsync(repositoryRoot, "rev-parse", "HEAD:whisper.cpp");
     var inputs = await File.ReadAllLinesAsync(Path.Combine(repositoryRoot, ".github", "scripts", "native-inputs.txt"));
     var entries = await RunGitAsync(repositoryRoot, ["ls-files", "--stage", "-z", "--", .. inputs]);
     var fingerprint = Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(entries)));
     var tag = $"preview-nativelibs-{nativeCommit[..7]}-{fingerprint[..12]}";
+    if (options.IdentityFile is not null)
+    {
+        await File.AppendAllLinesAsync(options.IdentityFile,
+            [$"commit={nativeCommit}", $"fingerprint={fingerprint}", $"tag={tag}"]);
+        return 0;
+    }
+
     var releaseUrl = $"https://github.com/{RepositoryName}/releases/download/{tag}/{AssetName}";
     var runtimesDirectory = Path.Combine(repositoryRoot, "runtimes");
     var cacheRoot = options.CacheDirectory is null
@@ -346,7 +354,8 @@ internal sealed record Options(
     bool NoCache,
     bool ShowHelp,
     string? CacheDirectory,
-    string? RepositoryRoot)
+    string? RepositoryRoot,
+    string? IdentityFile)
 {
     public static Options Parse(string[] arguments)
     {
@@ -356,11 +365,15 @@ internal sealed record Options(
         var showHelp = false;
         string? cacheDirectory = null;
         string? repositoryRoot = null;
+        string? identityFile = null;
 
         for (var index = 0; index < arguments.Length; index++)
         {
             switch (arguments[index])
             {
+                case "--write-identity":
+                    identityFile = ReadValue(arguments, ref index, "--write-identity");
+                    break;
                 case "--check":
                     checkOnly = true;
                     break;
@@ -384,6 +397,11 @@ internal sealed record Options(
             }
         }
 
+        if (identityFile is not null && (checkOnly || force || noCache || cacheDirectory is not null))
+        {
+            throw new CommandLineException("--write-identity cannot be combined with restore or cache options.");
+        }
+
         if (noCache && cacheDirectory is not null)
         {
             throw new CommandLineException("--no-cache and --cache-dir cannot be used together.");
@@ -394,7 +412,7 @@ internal sealed record Options(
             throw new CommandLineException("--check and --force cannot be used together.");
         }
 
-        return new Options(checkOnly, force, noCache, showHelp, cacheDirectory, repositoryRoot);
+        return new Options(checkOnly, force, noCache, showHelp, cacheDirectory, repositoryRoot, identityFile);
     }
 
     public static void PrintUsage()
@@ -407,6 +425,8 @@ internal sealed record Options(
               dotnet run --project tools/RestoreNativeLibraries -- [options]
 
             Options:
+              --write-identity <file>
+                                   Append commit, fingerprint and tag as GitHub Actions outputs, then exit.
               --check              Report cache and installation state without making changes.
               --force              Redownload the matching cache entry.
               --no-cache           Download to a temporary directory instead of using the shared cache.

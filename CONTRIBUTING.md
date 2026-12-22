@@ -61,7 +61,7 @@ Most features depend on native runtimes placed under `runtimes/Whisper.net.Runti
 dotnet run --project tools/RestoreNativeLibraries
 ```
 
-The restorer selects `preview-nativelibs-<whisper.cpp short SHA>-<12-character input fingerprint>`. CI and the restorer use the same [native input list](.github/scripts/native-inputs.txt). By default, the tool downloads and extracts each preview once under the primary checkout's `.whisper/native-runtimes/` cache, which is shared by all linked Git worktrees. It then copies the artifacts into the current worktree. Use `--check` to inspect the current state, `--force` to replace a damaged cache entry, or `--no-cache` to use a temporary download.
+The restorer selects `preview-nativelibs-<whisper.cpp short SHA>-<12-character input fingerprint>`. CI runs the restorer with `--write-identity` to compute the same tag from the [native inputs](.github/scripts/native-inputs.txt) without downloading any binaries. By default, the tool downloads and extracts each preview once under the primary checkout's `.whisper/native-runtimes/` cache, which is shared by all linked Git worktrees. It then copies the artifacts into the current worktree. Use `--check` to inspect the current state, `--force` to replace a damaged cache entry, or `--no-cache` to use a temporary download.
 
 Preview artifacts are only suitable for managed-only development. The `Makefile` documents how to build each runtime manually. If you modify native code, native build inputs, or runtime packaging, re-run the relevant make targets (e.g. `make linux`, `make windows`, `make wasm`) and update the copied binaries in `runtimes/` accordingly.
 

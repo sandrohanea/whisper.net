@@ -17,12 +17,9 @@ Do not use this shortcut for changes under `whisper.cpp`, native build scripts, 
 
 ## How the preview package is produced
 
-The `.github/workflows/upload-build-artifacts.yml` workflow:
+CI calls `tools/RestoreNativeLibraries --write-identity` once to resolve the pinned `whisper.cpp` commit, the fingerprint of the Git entries listed in `.github/scripts/native-inputs.txt`, and the tag `preview-nativelibs-<short sha>-<12-character input fingerprint>`.
 
-1. Reads the pinned `whisper.cpp` commit and fingerprints the Git entries listed in `.github/scripts/native-inputs.txt`.
-2. Creates a prerelease tag named `preview-nativelibs-<short sha>-<12-character input fingerprint>`.
-3. Uploads one release asset named `native-runtimes.zip`.
-4. Stores the merged native build outputs inside the archive under `runtime-artifacts/`.
+On a full Release build from a push or manual run on `main`, `.github/workflows/upload-build-artifacts.yml` uses that tag to publish `native-runtimes.zip`. The archive contains the merged native build outputs under `runtime-artifacts/`.
 
 ## Restore workflow
 

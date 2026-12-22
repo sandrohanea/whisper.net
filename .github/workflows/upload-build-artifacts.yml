@@ -5,6 +5,16 @@ permissions:
 
 on:
   workflow_call:
+    inputs:
+      commit:
+        type: string
+        required: true
+      fingerprint:
+        type: string
+        required: true
+      tag:
+        type: string
+        required: true
 
 jobs:
   upload-artifacts:
@@ -23,6 +33,8 @@ jobs:
 
       - name: Validate and zip native runtimes
         id: release-info
+        env:
+          NATIVE_FINGERPRINT: ${{ inputs.fingerprint }}
         run: |
           echo "date=$(date -u +'%Y%m%d-%H%M')" >> "$GITHUB_OUTPUT"
           bash .github/scripts/native-preview.sh pack
@@ -30,15 +42,15 @@ jobs:
       - name: Publish or refresh preview release
         uses: ncipollo/release-action@339a81892b84b4eeb0f6e744e4574d79d0d9b8dd
         with:
-          tag: ${{ steps.release-info.outputs.tag }}
+          tag: ${{ inputs.tag }}
           commit: ${{ github.sha }}
-          name: ${{ steps.release-info.outputs.tag }}
+          name: ${{ inputs.tag }}
           artifacts: native-runtimes.zip
           prerelease: true
           allowUpdates: true
           replacesArtifacts: true
           artifactErrorsFailBuild: true
           body: |
-            These are the native libraries built from [whisper.cpp](https://github.com/ggml-org/whisper.cpp) at commit `${{ steps.release-info.outputs.commit }}` using [the build scripts](https://github.com/${{ github.repository }}/tree/${{ github.sha }}).
+            These are the native libraries built from [whisper.cpp](https://github.com/ggml-org/whisper.cpp) at commit `${{ inputs.commit }}` using [the build scripts](https://github.com/${{ github.repository }}/tree/${{ github.sha }}).
 
             This release was automatically generated on `${{ steps.release-info.outputs.date }}`.

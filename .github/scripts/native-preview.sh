@@ -1,16 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-# Match tools/RestoreNativeLibraries. Hash Git's NUL-delimited index entries
-# so checkout line endings and submodule initialization do not affect the tag.
-inputs=()
-while IFS= read -r path; do
-    inputs+=("$path")
-done < .github/scripts/native-inputs.txt
-pin=$(git rev-parse HEAD:whisper.cpp)
-key=$(git ls-files --stage -z -- "${inputs[@]}" | shasum -a 256)
-key=${key%% *}
-tag="preview-nativelibs-${pin:0:7}-${key:0:12}"
+: "${NATIVE_FINGERPRINT:?Missing native preview fingerprint}"
 archive=native-runtimes.zip
 
 # Check both engines and the platforms consumed by the managed test jobs.
@@ -33,9 +24,9 @@ check_runtimes() {
 }
 
 restore_preview() {
-    local url="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/releases/download/$tag"
+    local url="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/releases/download/$PREVIEW_TAG"
     curl -fsSL --retry 2 --max-time 300 -o "$archive" "$url/$archive" || return 1
-    [[ $(unzip -p "$archive" runtime-artifacts/native-inputs) == "$key" ]] || return 1
+    [[ $(unzip -p "$archive" runtime-artifacts/native-inputs) == "$NATIVE_FINGERPRINT" ]] || return 1
 
     # Only distribute the families used by the managed tests to the runners.
     unzip -q "$archive" 'runtime-artifacts/Whisper.net.Runtime*/*' 'runtime-artifacts/dynamic/core/*' \
@@ -46,22 +37,26 @@ restore_preview() {
 case "$1" in
     pack)
         check_runtimes
-        echo "commit=$pin" >> "$GITHUB_OUTPUT"
-        echo "tag=$tag" >> "$GITHUB_OUTPUT"
-        echo "$key" > runtime-artifacts/native-inputs
+        echo "$NATIVE_FINGERPRINT" > runtime-artifacts/native-inputs
         # Keep project files from the checkout and optional CUDA builds out of the preview.
         zip -qr "$archive" runtime-artifacts -x '*.targets' '*.props' '*.Cuda*/*'
         ;;
     restore)
+        : "${PREVIEW_TAG:?Missing native preview tag}"
+        inputs=()
+        while IFS= read -r path; do
+            inputs+=("$path")
+        done < .github/scripts/native-inputs.txt
+
         # On pull_request HEAD is the test merge, with the PR base as its first parent.
         if ! git diff --quiet HEAD^1 HEAD -- "${inputs[@]}"; then
             echo "Native inputs changed or the base is unavailable. Rebuilding."
         elif restore_preview; then
-            echo "Reusing $tag."
+            echo "Reusing $PREVIEW_TAG."
             echo "reuse=true" >> "$GITHUB_OUTPUT"
             exit 0
         else
-            echo "No complete matching archive for $tag. Rebuilding."
+            echo "No complete matching archive for $PREVIEW_TAG. Rebuilding."
         fi
         echo "reuse=false" >> "$GITHUB_OUTPUT"
         ;;
