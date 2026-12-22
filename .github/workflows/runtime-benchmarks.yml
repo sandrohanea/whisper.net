@@ -1,0 +1,85 @@
+name: Runtime benchmarks
+
+permissions:
+  contents: read
+
+on:
+  workflow_call:
+    inputs:
+      ReuseNative:
+        type: boolean
+        default: false
+
+jobs:
+  benchmark:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { rid: win-x64, runner: windows-2022, legacy: windows-build }
+          - { rid: linux-x64, runner: ubuntu-22.04, legacy: linux-build }
+          - { rid: linux-arm64, runner: ubuntu-24.04-arm, legacy: linux-build }
+          - { rid: osx-arm64, runner: macos-26, legacy: mac-arm-build }
+          - { rid: osx-x64, runner: macos-26-intel, legacy: mac-intel-build }
+    runs-on: ${{ matrix.runner }}
+    env:
+      RID: ${{ matrix.rid }}
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-dotnet@v5
+        with:
+          dotnet-version: |
+            10.0.x
+            11.0.x
+
+      - uses: actions/download-artifact@v7
+        with:
+          name: ${{ inputs.ReuseNative && 'preview-dynamic' || format('dynamic-core-{0}', matrix.rid) }}
+          path: ${{ inputs.ReuseNative && 'build/dynamic/core' || 'build' }}
+
+      - uses: actions/download-artifact@v7
+        with:
+          name: ${{ inputs.ReuseNative && 'preview-runtimes' || matrix.legacy }}
+          path: build/legacy
+
+      - uses: actions/download-artifact@v7
+        with:
+          name: test-models
+          path: test-models
+
+      - name: Prepare isolated copies of the benchmark runner
+        shell: pwsh
+        run: |
+          dotnet build tools/RuntimeBenchmarks -c Release -o build/benchmarks/legacy
+          if ($LASTEXITCODE) { throw 'Benchmark build failed' }
+          Copy-Item build/benchmarks/legacy build/benchmarks/dynamic -Recurse
+
+          $platform = $env:RID -replace '^osx-', 'macos-'
+          New-Item -ItemType Directory -Force build/benchmarks/legacy/runtimes
+          Copy-Item "build/legacy/Whisper.net.Runtime/$platform" build/benchmarks/legacy/runtimes -Recurse
+          Copy-Item "build/dynamic/core/$env:RID/*" build/benchmarks/dynamic
+
+      - name: Compare legacy and dynamic CPU performance on the same runner
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force build/results
+          "## CPU benchmarks ($env:RID)" >> $env:GITHUB_STEP_SUMMARY
+          foreach ($mode in 'legacy', 'dynamic') {
+            $result = "build/results/$mode.txt"
+            dotnet "build/benchmarks/$mode/RuntimeBenchmarks.dll" $mode Cpu test-models/ggml-tiny-noquantization.bin |
+              Tee-Object -FilePath $result
+            if ($LASTEXITCODE) { throw "$mode benchmark failed" }
+            '~~~' >> $env:GITHUB_STEP_SUMMARY
+            Get-Content $result >> $env:GITHUB_STEP_SUMMARY
+            '~~~' >> $env:GITHUB_STEP_SUMMARY
+          }
+
+      - uses: actions/upload-artifact@v6
+        if: always()
+        with:
+          name: runtime-benchmarks-${{ matrix.rid }}
+          path: build/results
+          if-no-files-found: warn

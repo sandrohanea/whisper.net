@@ -54,6 +54,10 @@ A request for an absent dynamic backend completes after the wait without changin
 
 ## Tests and measurements
 
+In CI, [dynamic .NET tests](../.github/workflows/dotnet-dynamic.yml) run on pull requests using either a matching native preview or freshly built libraries. Release packaging also requires these tests and the package consumer checks to pass.
+
+The separate [CPU benchmarks](../.github/workflows/runtime-benchmarks.yml) run on CI pushes to `main`, weekly builds and manual Release builds. They skip pull requests. Each desktop runner measures the original `Whisper.net.Runtime` (`legacy`) and the dynamic runtime in separate processes using the same model and audio. Look for first factory creation, warm factory creation and inference times in the job summary or the `runtime-benchmarks-<rid>` artifact. Only the dynamic runtime supports unregistering and recreating a backend.
+
 Set `WHISPER_TEST_MODEL_PATH` to a directory containing the models downloaded by `tools/DownloadModelForTests`. Run the following after building the core. Set `WHISPER_TEST_GPU=Metal` on an Apple silicon machine with GPU access to run the parallel and selective unload tests against Metal. For another installed accelerator, set the corresponding enum name, such as `Vulkan`. Hosted CI defaults to two CPU contexts and skips the accelerator-specific test.
 
 ```sh

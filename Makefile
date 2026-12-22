@@ -40,6 +40,15 @@ clean:
 
 android: android_x64 android_x86 android_arm64-v8a
 
+# Pin CI deployment versions independently of the runner SDK. Mac Catalyst
+# already specifies its own target triple, and local builds keep SDK defaults.
+ifdef MACOS_DESKTOP_TARGET
+macos_x64 macos_arm64 macos_x64_coreml macos_arm64_coreml: export MACOSX_DEPLOYMENT_TARGET = $(MACOS_DESKTOP_TARGET)
+endif
+ifdef APPLE_MOBILE_TARGET
+ios ios_coreml ios_simulator_arm64 ios_simulator_coreml tvos tvos_simulator_arm64: CMAKE_PARAMETERS += -DCMAKE_OSX_DEPLOYMENT_TARGET=$(APPLE_MOBILE_TARGET)
+endif
+
 apple_x64: copy_metal macos_x64
 apple_arm: copy_metal macos_arm64 ios maccatalyst_arm64  ios_simulator_arm64  tvos_simulator_arm64 tvos
 
