@@ -5,10 +5,6 @@ permissions:
 
 on:
   workflow_call:
-    inputs:
-      ReuseNative:
-        type: boolean
-        default: false
 
 jobs:
   dynamic:
@@ -19,45 +15,25 @@ jobs:
           - { rid: win-x64, runner: windows-2022 }
           - { rid: linux-x64, runner: ubuntu-22.04 }
           - { rid: linux-arm64, runner: ubuntu-24.04-arm }
-          - { rid: osx-arm64, runner: macos-15 }
-          - { rid: osx-x64, runner: macos-15-intel }
+          - { rid: osx-arm64, runner: macos-26 }
+          - { rid: osx-x64, runner: macos-26-intel }
     runs-on: ${{ matrix.runner }}
     env:
       RID: ${{ matrix.rid }}
-      WHISPER_TEST_MODEL_PATH: ${{ github.workspace }}/test-models
+      MACOSX_DEPLOYMENT_TARGET: "15.0"
     steps:
       - uses: actions/checkout@v6
         with:
-          submodules: ${{ !inputs.ReuseNative }}
+          submodules: true
           persist-credentials: false
 
-      - uses: actions/setup-dotnet@v5
-        with:
-          dotnet-version: |
-            10.0.x
-            11.0.x
-
-      - uses: actions/download-artifact@v7
-        if: inputs.ReuseNative
-        with:
-          name: preview-dynamic
-          path: build/preview
-
-      - name: Stage the preview for this platform
-        if: inputs.ReuseNative
-        shell: pwsh
-        run: |
-          New-Item -ItemType Directory -Force build/dynamic/stage
-          Move-Item "build/preview/$env:RID" build/dynamic/stage/core
-
       - name: Build a shared core and both engines
-        if: ${{ !inputs.ReuseNative }}
         run: |
           cmake -S cmake/dynamic -B build/dynamic -DCMAKE_BUILD_TYPE=Release
           cmake --build build/dynamic --config Release --target stage-runtime --parallel 3
 
       - name: Add an optimized CPU module alongside the portable baseline
-        if: ${{ !inputs.ReuseNative && endsWith(matrix.rid, '-x64') }}
+        if: ${{ endsWith(matrix.rid, '-x64') }}
         shell: pwsh
         run: |
           cmake -S cmake/dynamic -B build/avx2 -DCMAKE_BUILD_TYPE=Release -DWHISPER_PLUGIN=avx2
@@ -66,42 +42,7 @@ jobs:
           if ($LASTEXITCODE) { throw 'AVX2 build failed' }
           Copy-Item build/avx2/stage/avx2/* build/dynamic/stage/core
 
-      - uses: actions/download-artifact@v7
-        with:
-          name: test-models
-          path: test-models
-
-      - name: Test registration, inference and unload in an isolated process
-        run: dotnet test tests/Whisper.net.Tests -p:USE_WHISPER_DYNAMIC_TESTS=true -c Release --logger trx --results-directory build/test-results
-
-      - name: Publish and run a package consumer and check compiler diagnostics
-        shell: pwsh
-        run: |
-          $version = "1.10.0-ci.$env:GITHUB_RUN_ID.$env:GITHUB_RUN_ATTEMPT"
-          dotnet pack Whisper.net/Whisper.net.csproj -c Release "-p:Version=$version" -o build/packages
-          if ($LASTEXITCODE) { throw 'Packing failed' }
-          ./runtimes/dynamic/Pack.ps1 -Version $version -LocalRid $env:RID -Output build/packages
-          ./tests/DynamicPackageConsumer/Test.ps1 -Version $version -Packages build/packages
-
-      - name: Measure warm CPU inference and registration
-        shell: pwsh
-        run: |
-          dotnet build tools/RuntimeBenchmarks -c Release
-          if ($LASTEXITCODE) { throw 'Benchmark build failed' }
-          $dir = 'tools/RuntimeBenchmarks/bin/Release/net10.0'
-          Copy-Item build/dynamic/stage/core/* $dir
-          dotnet "$dir/RuntimeBenchmarks.dll" dynamic Cpu "$env:WHISPER_TEST_MODEL_PATH/ggml-tiny-noquantization.bin" |
-            Tee-Object build/test-results/benchmark.txt
-
-      - uses: actions/upload-artifact@v6
-        if: always()
-        with:
-          name: dynamic-test-results-${{ matrix.rid }}
-          path: build/test-results
-          if-no-files-found: error
-
       - name: Stage native assets
-        if: ${{ !inputs.ReuseNative }}
         shell: pwsh
         run: |
           $dir = "build/upload/dynamic/core/$env:RID"
@@ -109,7 +50,6 @@ jobs:
           Copy-Item build/dynamic/stage/core/* $dir
 
       - uses: actions/upload-artifact@v6
-        if: ${{ !inputs.ReuseNative }}
         with:
           name: dynamic-core-${{ matrix.rid }}
           path: build/upload

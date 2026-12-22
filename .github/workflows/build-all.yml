@@ -115,10 +115,9 @@ jobs:
               retention-days: 1
 
    dynamic:
-      needs: [native, download-models-for-tests]
+      needs: native
+      if: needs.native.outputs.reuse != 'true'
       uses: ./.github/workflows/dynamic-native-build.yml
-      with:
-         ReuseNative: ${{ needs.native.outputs.reuse == 'true' }}
 
    android:
       needs: native
@@ -235,6 +234,24 @@ jobs:
          needs.download-models-for-tests.result == 'success' &&
          (needs.native.outputs.reuse == 'true' || success())
       uses: ./.github/workflows/dotnet-noavx.yml
+
+   dotnet-dynamic:
+      needs: [native, dynamic, download-models-for-tests]
+      if: *managed-ready
+      uses: ./.github/workflows/dotnet-dynamic.yml
+      with:
+         ReuseNative: ${{ needs.native.outputs.reuse == 'true' }}
+
+   runtime-benchmarks:
+      needs: [native, dynamic, windows, linux, macos, download-models-for-tests]
+      if: >-
+         github.event_name != 'pull_request' && (inputs.BuildConfig || 'Release') == 'Release' &&
+         !cancelled() && needs.native.result == 'success' &&
+         needs.download-models-for-tests.result == 'success' &&
+         (needs.native.outputs.reuse == 'true' || success())
+      uses: ./.github/workflows/runtime-benchmarks.yml
+      with:
+         ReuseNative: ${{ needs.native.outputs.reuse == 'true' }}
 
    dotnet-build:
       needs: [native, android, macos, ios, windows, wasm, linux, download-models-for-tests]

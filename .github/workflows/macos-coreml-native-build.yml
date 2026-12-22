@@ -10,11 +10,15 @@ on:
       BuildConfig:
         required: true
         type: string
-        default: "Release"
+
+env:
+  CMAKE_BUILD_PARALLEL_LEVEL: 3
+  MACOS_DESKTOP_TARGET: "15.0"
+  APPLE_MOBILE_TARGET: "18.5"
 
 jobs:
   intel-native-build:
-    runs-on: macos-15-intel
+    runs-on: macos-26-intel
 
     steps:
       - uses: actions/checkout@v6
@@ -40,7 +44,7 @@ jobs:
           retention-days: 7
 
   arm-native-build:
-    runs-on: macos-15
+    runs-on: macos-26
 
     steps:
       - uses: actions/checkout@v6

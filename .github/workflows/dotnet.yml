@@ -13,7 +13,12 @@ on:
 
 jobs:
   dotnet-macos:
-    runs-on: macos-15
+    # Each framework runs the full inference suite. Give it a separate CPU pool.
+    strategy:
+      fail-fast: false
+      matrix:
+        framework: [net10.0, net11.0]
+    runs-on: macos-26
 
     steps:
       - uses: actions/checkout@v6
@@ -40,6 +45,7 @@ jobs:
         run: dotnet build ./Whisper.net.slnx --no-restore -warnaserror
 
       - name: Run Dependency Checker
+        if: matrix.framework == 'net10.0'
         run: |
           dotnet run --no-build --project ./tools/WhisperNetDependencyChecker/WhisperNetDependencyChecker.csproj
           dotnet run --no-build --project ./tools/WhisperNetDependencyChecker/WhisperNetDependencyChecker.csproj -- Cpu Parakeet
@@ -47,9 +53,10 @@ jobs:
       - name: Test
         run: |
           export WHISPER_TEST_MODEL_PATH="$(cd ./runtimes && pwd)"
-          dotnet test ./Whisper.net.slnx --no-build --logger "trx"
+          dotnet test ./tests/Whisper.net.Tests --framework ${{ matrix.framework }} --no-build --logger "trx"
 
       - name: Publish and run Native AOT smoke test
+        if: matrix.framework == 'net10.0'
         run: |
           dotnet publish ./tests/Whisper.net.Tests.NativeAot -c Release -r osx-arm64 -o ./test-results/aot
           ./test-results/aot/Whisper.net.Tests.NativeAot
@@ -58,7 +65,7 @@ jobs:
         uses: dorny/test-reporter@a43b3a5f7366b97d083190328d2c652e1a8b6aa2
         if: success() || failure() # run this step even if previous step failed
         with:
-          name: Whisper.net MacOs Test Results
+          name: Whisper.net macOS ${{ matrix.framework }} Test Results
           path: ./**/*.trx
           reporter: dotnet-trx
 
@@ -66,7 +73,7 @@ jobs:
         uses: actions/upload-artifact@v6
         if: success() || failure() # run this step even if previous step failed
         with:
-          name: test-results-macos
+          name: test-results-macos-${{ matrix.framework }}
           path: ./**/*.trx
           retention-days: 7
 

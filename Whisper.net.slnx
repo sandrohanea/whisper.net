@@ -25,6 +25,7 @@
     <File Path=".github/workflows/android-native-build.yml" />
     <File Path=".github/workflows/build-all.yml" />
     <File Path=".github/workflows/codeql-github-actions.yml" />
+    <File Path=".github/workflows/dotnet-dynamic.yml" />
     <File Path=".github/workflows/dotnet-maui.yml" />
     <File Path=".github/workflows/dotnet-noavx.yml" />
     <File Path=".github/workflows/dotnet.yml" />
@@ -40,6 +41,7 @@
     <File Path=".github/workflows/pack-all.yml" />
     <File Path=".github/workflows/push-all.yml" />
     <File Path=".github/workflows/release.yml" />
+    <File Path=".github/workflows/runtime-benchmarks.yml" />
     <File Path=".github/workflows/wasm-native-build.yml" />
     <File Path=".github/workflows/windows-cuda-native-build.yml" />
     <File Path=".github/workflows/windows-native-build.yml" />
