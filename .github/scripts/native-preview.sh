@@ -4,23 +4,8 @@ set -euo pipefail
 : "${NATIVE_FINGERPRINT:?Missing native preview fingerprint}"
 archive=native-runtimes.zip
 
-# Check both engines and the platforms consumed by the managed test jobs.
 check_runtimes() {
-    local engine runtime file
-    for engine in whisper parakeet; do
-        runtime=Whisper.net.Runtime
-        if [[ $engine == parakeet ]]; then runtime+=.Parakeet; fi
-        for file in "$runtime"{,.NoAvx}/win-x64/"$engine.dll" \
-                    "$runtime"{,.NoAvx}/linux-x64/"lib$engine.so" \
-                    "$runtime"/macos-{arm64,x64}/"lib$engine.dylib" \
-                    "$runtime"/android-{arm64-v8a,x86_64}/"lib$engine.so" \
-                    "$runtime"/{ios-simulator,browser-wasm}/"lib$engine.a" \
-                    dynamic/core/win-x64/"wn-$engine.dll" \
-                    dynamic/core/linux-{x64,arm64}/"libwn-$engine.so" \
-                    dynamic/core/osx-{x64,arm64}/"libwn-$engine.dylib"; do
-            [[ -s "runtime-artifacts/$file" ]] || { echo "Missing $file"; return 1; }
-        done
-    done
+    pwsh -NoProfile -File .github/scripts/Test-NativePreview.ps1 -AssetRoot runtime-artifacts
 }
 
 restore_preview() {

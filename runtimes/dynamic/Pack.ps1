@@ -10,6 +10,7 @@ $workspace = Join-Path $PSScriptRoot "../../build/dynamic-pack"
 New-Item -ItemType Directory -Force $workspace | Out-Null
 
 . "$PSScriptRoot/../../tools/PackCuda12/Split.ps1"
+. "$PSScriptRoot/Assets.ps1"
 
 function New-BackendPackage([string]$Id, [string]$Component, [string[]]$Rids,
                             [string[]]$Dependencies, [string]$Property) {
@@ -17,13 +18,7 @@ function New-BackendPackage([string]$Id, [string]$Component, [string[]]$Rids,
         $path = Join-Path $AssetRoot "$Component/$rid"
         if ($LocalRid) { $path = Join-Path $PSScriptRoot "../../build/dynamic/stage/$Component" }
         $assets = Get-ChildItem -LiteralPath $path -File
-        $expected = if ($Component -eq 'core') { @('base','registry','cpu','whisper','parakeet') } else { @($Component) }
-        if ($Component -eq 'core' -and $rid.EndsWith('-x64')) { $expected += 'avx2' }
-        if ($rid -eq 'osx-arm64') { $expected += 'metal' }
-        foreach ($part in $expected) {
-            $name = if ($rid.StartsWith('win-')) { "wn-$part.dll" }
-                    elseif ($rid.StartsWith('osx-') -and $part -notin 'cpu','metal','avx2') { "libwn-$part.dylib" }
-                    else { "libwn-$part.so" }
+        foreach ($name in Get-DynamicAssetNames $Component $rid) {
             $asset = $assets | Where-Object Name -eq $name
             if (!$asset) { throw "Missing $name in $path" }
             if ($Component -eq 'cuda12') {
@@ -75,7 +70,7 @@ function New-BackendPackage([string]$Id, [string]$Component, [string[]]$Rids,
 }
 
 $core = "Whisper.net.Runtime.Dynamic"
-$targets = if ($LocalRid) { $LocalRid } else { 'win-x64','linux-x64','linux-arm64','osx-arm64','osx-x64' }
+$targets = if ($LocalRid) { $LocalRid } else { $dynamicCoreRids }
 New-BackendPackage $core core $targets @() Dynamic
 if ($LocalRid) { return }
 New-BackendPackage Whisper.net.Backend.Vulkan vulkan @('win-x64','linux-x64','linux-arm64') @($core) Vulkan

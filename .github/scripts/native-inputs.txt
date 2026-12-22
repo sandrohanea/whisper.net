@@ -13,3 +13,5 @@ cmake
 .github/workflows/upload-build-artifacts.yml
 .github/scripts/native-preview.sh
 .github/scripts/native-inputs.txt
+.github/scripts/Test-NativePreview.ps1
+runtimes/dynamic/Assets.ps1
