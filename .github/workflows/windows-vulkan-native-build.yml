@@ -82,6 +82,11 @@ jobs:
           BuildWindows -Arch "x64" -Configuration $env:BUILD_CONFIG -Vulkan $true -Engine "Parakeet"
         shell: pwsh
 
+      - uses: ./.github/actions/dynamic-plugin
+        with:
+          plugin: vulkan
+          rid: win-x64
+
       - name: Upload Windows Vulkan Build Artifacts
         uses: actions/upload-artifact@v6
         with:

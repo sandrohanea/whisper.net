@@ -6,9 +6,11 @@ using Whisper.net.LibraryLoader;
 foreach (var family in new[] { WhisperModelFamily.Whisper, WhisperModelFamily.Parakeet })
 {
     var info = WhisperFactory.GetRuntimeInfo(family);
+#pragma warning disable CS0618 // Exercise the legacy first-use settings.
     var runtime = family == WhisperModelFamily.Whisper
         ? RuntimeOptions.LoadedLibrary
         : RuntimeOptions.LoadedParakeetLibrary;
+#pragma warning restore CS0618
     if (runtime != RuntimeLibrary.Cpu || string.IsNullOrWhiteSpace(info))
     {
         throw new InvalidOperationException($"Failed to load the {family} CPU runtime.");

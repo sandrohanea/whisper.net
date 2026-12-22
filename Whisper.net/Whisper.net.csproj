@@ -4,7 +4,7 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
     <LangVersion>13</LangVersion>
-    <Version>1.9.6-development</Version>
+    <Version>1.10.0-development</Version>
     <Authors>Sandro Hanea</Authors>
     <Description>Cross-platform dotnet bindings for Whisper.</Description>
     <PackageProjectUrl>https://github.com/sandrohanea/whisper.net</PackageProjectUrl>
@@ -16,6 +16,11 @@
   </PropertyGroup>
 
   <ItemGroup>
+    <ProjectReference Include="../Whisper.net.Analyzers/Whisper.net.Analyzers.csproj"
+                      ReferenceOutputAssembly="false" PrivateAssets="all" />
+    <None Include="../Whisper.net.Analyzers/bin/$(Configuration)/netstandard2.0/Whisper.net.Analyzers.dll"
+          Pack="true" PackagePath="analyzers/dotnet/cs" Visible="false" />
+    <None Include="Whisper.net.targets" Pack="true" PackagePath="buildTransitive" />
     <None Include="..\LICENSE" Pack="true" PackagePath="" />
     <None Include="..\readme.md" Pack="true" PackagePath="" />
   </ItemGroup>

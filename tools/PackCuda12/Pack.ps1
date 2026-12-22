@@ -5,6 +5,7 @@ param(
     [string]$OutputDirectory = "$PSScriptRoot/../../nupkgs"
 )
 $ErrorActionPreference = 'Stop'
+. "$PSScriptRoot/Split.ps1"
 $root = (Resolve-Path "$PSScriptRoot/../..").Path
 
 function Pack-Nuspec([string]$Spec) {
@@ -21,32 +22,7 @@ function Pack-Platform([string]$Id, [string]$Stage) {
     $binary = Get-Item -LiteralPath "$RuntimeRoot/$Id/$relative"
     $key = $Id.Replace('.', '')
 
-    # Each part has its own props file so restore can place it in any NuGet package folder.
-    $source = $binary.OpenRead()
-    try {
-        $buffer = [byte[]]::new(1MB)
-        foreach ($index in 1, 2) {
-            $part = "$Id.Part$index"
-            $property = "${key}Part$index"
-            $dir = New-Item -ItemType Directory -Path "$Stage/$part"
-            $stream = [IO.File]::Create("$dir/fragment.bin")
-            try {
-                $remaining = if ($index -eq 1) { $source.Length -shr 1 } else { $source.Length - $source.Position }
-                while ($remaining -gt 0) {
-                    $count = $source.Read($buffer, 0, [Math]::Min([long]$buffer.Length, $remaining))
-                    if (!$count) { throw "Unexpected end of $binary" }
-                    $stream.Write($buffer, 0, $count)
-                    $remaining -= $count
-                }
-            } finally { $stream.Dispose() }
-
-            "<Project><PropertyGroup><$property>`$(MSBuildThisFileDirectory)../tools/fragment.bin</$property></PropertyGroup></Project>" |
-                Set-Content "$dir/$part.props" -Encoding utf8
-            (Get-Content "$PSScriptRoot/Part.nuspec" -Raw).Replace('@PART@', $part).Replace('@PARENT@', $Id) |
-                Set-Content "$dir/$part.nuspec" -Encoding utf8
-            Pack-Nuspec "$dir/$part.nuspec"
-        }
-    } finally { $source.Dispose() }
+    Split-CudaBinary $Id $binary $Stage $Version $OutputDirectory
 
     # Reuse the checked-in copy metadata for every other library.
     $null = $cuda.ParentNode.RemoveChild($cuda)

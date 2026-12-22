@@ -18,6 +18,8 @@ Basic usage
 - Run only the core tests:
   - dotnet test ./tests/Whisper.net.Tests/Whisper.net.Tests.csproj
 
+The same core project runs [dynamic backend tests](../docs/dynamic-backends.md#tests-and-measurements) with `dotnet test ./tests/Whisper.net.Tests -p:USE_WHISPER_DYNAMIC_TESTS=true -c Release`. Build the dynamic runtime and set `WHISPER_TEST_MODEL_PATH` first. This mode isolates the shared registry from legacy packages and model fixtures.
+
 Running tests from IDEs
 - Visual Studio 2026: Open Whisper.net.slnx and use Test Explorer to run tests. Ensure required SDKs/workloads are installed (see root README and DEVELOPMENT.md).
 - JetBrains Rider: Open the solution and use the Unit Tests tool window. Rider discovers xUnit tests automatically; you can filter by project.

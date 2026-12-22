@@ -11,12 +11,23 @@ namespace Whisper.net;
 public sealed class WhisperVadFactory : IDisposable
 {
     private readonly IWhisperProcessorModelLoader loader;
-    private bool wasDisposed;
+    private readonly ModelLifetime lifetime;
+    private readonly Internals.Native.INativeWhisper nativeWhisper;
 
     private WhisperVadFactory(IWhisperProcessorModelLoader loader)
     {
-        _ = WhisperLibrary.NativeWhisper;
         this.loader = loader;
+        RuntimeLifetime.Register();
+        lifetime = new ModelLifetime(Release);
+        try
+        {
+            nativeWhisper = DynamicRuntime.Metadata(WhisperModelFamily.Whisper)?.Whisper ?? WhisperLibrary.NativeWhisper;
+        }
+        catch
+        {
+            lifetime.Dispose();
+            throw;
+        }
     }
 
     /// <summary>
@@ -112,27 +123,22 @@ public sealed class WhisperVadFactory : IDisposable
     /// <exception cref="ObjectDisposedException">Throws if the factory was already disposed.</exception>
     public WhisperVadProcessorBuilder CreateBuilder()
     {
-#if !NETSTANDARD
-        ObjectDisposedException.ThrowIf(wasDisposed, this);
-#else
-        if (wasDisposed)
-        {
-            throw new ObjectDisposedException(nameof(WhisperVadFactory));
-        }
-#endif
-
-        return new WhisperVadProcessorBuilder(loader, WhisperLibrary.NativeWhisper);
+        using var lease = lifetime.Acquire();
+        return new WhisperVadProcessorBuilder(loader, nativeWhisper) { Lifetime = lifetime };
     }
 
     /// <inheritdoc />
-    public void Dispose()
-    {
-        if (wasDisposed)
-        {
-            return;
-        }
+    public void Dispose() => lifetime.Dispose();
 
-        loader.Dispose();
-        wasDisposed = true;
+    private void Release()
+    {
+        try
+        {
+            loader.Dispose();
+        }
+        finally
+        {
+            RuntimeLifetime.Release();
+        }
     }
 }

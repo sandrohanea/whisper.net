@@ -1,0 +1,37 @@
+name: Build dynamic ggml plugin
+description: Build the selected module once for both engines using the installed SDK
+inputs:
+  plugin:
+    description: vulkan, cuda12 or cuda13
+    required: true
+  rid:
+    description: Target runtime identifier
+    required: true
+runs:
+  using: composite
+  steps:
+    - shell: pwsh
+      env:
+        PLUGIN: ${{ inputs.plugin }}
+        RID: ${{ inputs.rid }}
+        CMAKE_BUILD_PARALLEL_LEVEL: 3
+      run: |
+        if ($IsWindows -and $env:PLUGIN.StartsWith('cuda')) {
+          $vsWhere = "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe"
+          $vsPath = & $vsWhere -latest -products * -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath
+          & "$vsPath\Common7\Tools\Launch-VsDevShell.ps1" -Arch amd64 -HostArch amd64 -SkipAutomaticLocation
+          $env:CMAKE_GENERATOR = 'Ninja'
+        }
+        cmake -S cmake/dynamic -B build/dynamic -DCMAKE_BUILD_TYPE=Release "-DWHISPER_PLUGIN=$env:PLUGIN"
+        if ($LASTEXITCODE) { throw 'Plugin configuration failed' }
+        cmake --build build/dynamic --config Release --target stage-runtime
+        if ($LASTEXITCODE) { throw 'Plugin build failed' }
+        $dir = "build/upload/dynamic/$env:PLUGIN/$env:RID"
+        New-Item -ItemType Directory -Force $dir
+        Copy-Item "build/dynamic/stage/$env:PLUGIN/*" $dir
+
+    - uses: actions/upload-artifact@v6
+      with:
+        name: dynamic-${{ inputs.plugin }}-${{ inputs.rid }}
+        path: build/upload
+        if-no-files-found: error

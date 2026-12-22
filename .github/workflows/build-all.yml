@@ -37,6 +37,10 @@ jobs:
    codeql-github-actions:
       uses: ./.github/workflows/codeql-github-actions.yml
 
+   dynamic:
+      needs: download-models-for-tests
+      uses: ./.github/workflows/dynamic-native-build.yml
+
    android:
       uses: ./.github/workflows/android-native-build.yml
       with:

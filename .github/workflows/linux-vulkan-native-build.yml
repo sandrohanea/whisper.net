@@ -76,6 +76,11 @@ jobs:
               for prefix in ("ggml-base-", "ggml-cpu-", "ggml-vulkan-", "ggml-", ""):
                   CDLL(str(directory / f"lib{prefix}{engine}.so"))
 
+      - uses: ./.github/actions/dynamic-plugin
+        with:
+          plugin: vulkan
+          rid: linux-${{ matrix.arch }}
+
       - name: Upload Linux Vulkan Build Artifacts
         uses: actions/upload-artifact@v6
         with:

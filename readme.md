@@ -218,7 +218,55 @@ Parakeet results use the shared `SegmentData` and `WhisperToken` types. `Segment
 
 See the [Parakeet example](https://github.com/sandrohanea/whisper.net/tree/main/examples/Parakeet) for a complete transcription flow.
 
+## Dynamic desktop backends (1.10 preview)
+
+For per-factory selection on .NET 10 or 11, reference `Whisper.net` and `Whisper.net.Runtime.Dynamic` at matching versions. The dynamic runtime includes Whisper, Parakeet and CPU support. Both engines use the same ggml registry. Install additional backend packages as needed.
+
+| Backend | Package | Targets |
+| --- | --- | --- |
+| CPU | `Whisper.net.Runtime.Dynamic` | Windows x64, Linux x64 and arm64, macOS x64 and arm64 |
+| Metal | Included in the dynamic runtime | macOS arm64 |
+| Vulkan | `Whisper.net.Backend.Vulkan` | Windows x64, Linux x64 and arm64 |
+| CUDA 13 | `Whisper.net.Backend.Cuda13` | Windows and Linux x64 |
+| CUDA 12 | `Whisper.net.Backend.Cuda12` | Windows and Linux x64 |
+
+```csharp
+using Whisper.net;
+using Whisper.net.LibraryLoader;
+
+// The preference list is copied. Reuse it across requests.
+var accelerated = WhisperFactory.WithRuntime(RuntimeLibrary.Cuda, RuntimeLibrary.Vulkan);
+using (var gpu = accelerated.FromPath(modelPath))
+using (var cpu = WhisperFactory.WithRuntime(RuntimeLibrary.Cpu).FromPath(modelPath))
+{
+    Console.WriteLine(gpu.SelectedRuntime);
+    await Task.WhenAll(TranscribeAsync(gpu, firstAudio), TranscribeAsync(cpu, secondAudio));
+}
+
+// Optional. After all processors and factories are disposed, unregister the plugins.
+await WhisperFactory.UnloadRuntimeAsync();
+
+static async Task TranscribeAsync(WhisperFactory factory, float[] samples)
+{
+    await using var processor = factory.CreateBuilder().Build();
+    await foreach (var segment in processor.ProcessAsync(samples))
+    {
+        Console.WriteLine(segment.Text);
+    }
+}
+```
+
+- **Migrating macOS apps** — The original Apple runtime uses `RuntimeLibrary.Cpu` with `UseGpu = true` for Metal. This stays unchanged for legacy packages. With the dynamic runtime, `Cpu` forces CPU execution, even when `UseGpu` is enabled. Use `WhisperFactory.WithRuntime(RuntimeLibrary.Metal, RuntimeLibrary.Cpu)` to prefer Metal with CPU fallback on Apple silicon.
+- Load the required backends before starting concurrent work. Use separate factories for simultaneous CPU and GPU jobs. Each context needs memory for its own weights.
+- Append `RuntimeLibrary.Cpu` to allow CPU fallback during device selection. `GpuDevice` indexes GPUs within each candidate backend. `SelectedRuntime` reports selection. Driver failure, lack of memory and native CPU fallback can still affect execution.
+- A C# diagnostic (`WN1001`) checks directly named backend constants against package references at build time. Device availability and preferences supplied through variables are resolved at runtime. Use `WithCustomRuntime(absoluteDirectory, RuntimeLibrary.Cpu)` for a trusted [custom dynamic build](docs/dynamic-backends.md).
+- Call `await WhisperFactory.UnloadBackendAsync(RuntimeLibrary.Vulkan, cancellationToken)` to unregister only Vulkan and leave the other backends registered. Both unload methods wait for **all** factories and processors, including those using other backends, because removing a GPU can change the device numbers of the remaining GPUs. CPU must stay registered while any accelerator is registered.
+- To switch devices, create a new factory. Unloading is optional. During unload, new factories are rejected. Dispose all factories, VAD objects and processors before awaiting unload, or dispose them from another task. A cancellation token cancels the wait. The native modules remain mapped for safety. Use a worker process if you need to release all driver resources or replace native binaries.
+- Existing runtime packages, manual loading and mobile/WASM bindings remain available. Core ML and OpenVINO continue to use their existing packages. The old `RuntimeOptions` API is deprecated and retains its first-use behavior. Projects treating warnings as errors may need to handle CS0618.
+
 ## Multiple Runtimes Support
+
+The following settings apply to the original 1.x packages.
 
 You can install and use multiple runtimes in the same project. The runtime will be automatically selected based on the platform you are running the application on and the availability of the native runtime.
 

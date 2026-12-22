@@ -1,5 +1,6 @@
 // Licensed under the MIT license: https://opensource.org/licenses/MIT
 
+using Whisper.net.Internals;
 using Whisper.net.Internals.ModelLoader;
 using Whisper.net.Internals.Native;
 using Whisper.net.Native;
@@ -11,6 +12,7 @@ namespace Whisper.net;
 /// </summary>
 public sealed class WhisperVadProcessorBuilder
 {
+    internal ModelLifetime? Lifetime { get; set; }
     private readonly IWhisperProcessorModelLoader loader;
     private readonly INativeWhisper nativeWhisper;
     private WhisperVadContextParams contextParams;
@@ -110,16 +112,26 @@ public sealed class WhisperVadProcessorBuilder
     /// </summary>
     public WhisperVadProcessor Build()
     {
-        var context = loader.LoadNativeVadContext(nativeWhisper, contextParams);
-        if (context == IntPtr.Zero)
+        var lease = Lifetime?.Acquire();
+        try
         {
-            throw new WhisperModelLoadException("Failed to load the whisper VAD model.");
-        }
+            using var call = RuntimeLifetime.EnterCall();
+            var context = loader.LoadNativeVadContext(nativeWhisper, contextParams);
+            if (context == IntPtr.Zero)
+            {
+                throw new WhisperModelLoadException("Failed to load the whisper VAD model.");
+            }
 
-        return new WhisperVadProcessor(new WhisperVadProcessorOptions
+            return new WhisperVadProcessor(new WhisperVadProcessorOptions
+            {
+                ContextHandle = context,
+                VadParams = vadParams
+            }, nativeWhisper) { ModelLease = lease };
+        }
+        catch
         {
-            ContextHandle = context,
-            VadParams = vadParams
-        }, nativeWhisper);
+            lease?.Dispose();
+            throw;
+        }
     }
 }

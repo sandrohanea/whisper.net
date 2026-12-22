@@ -2,30 +2,45 @@
 
   <!-- Desktop runtime imports must be disabled when this shared test assembly is consumed by the MAUI runner. -->
 
- <Import Condition="$(USE_WHISPER_NOAVX_TESTS) != ''"
-          Project="../../runtimes/Whisper.net.Runtime.NoAvx/Whisper.net.Runtime.NoAvx.targets" />
-  <Import Condition="$(USE_WHISPER_NOAVX_TESTS) != ''"
-          Project="../../runtimes/Whisper.net.Runtime.Parakeet.NoAvx/Whisper.net.Runtime.Parakeet.NoAvx.targets" />
+  <ImportGroup Condition="'$(USE_WHISPER_DYNAMIC_TESTS)' == ''">
+    <Import Condition="$(USE_WHISPER_NOAVX_TESTS) != ''"
+            Project="../../runtimes/Whisper.net.Runtime.NoAvx/Whisper.net.Runtime.NoAvx.targets" />
+    <Import Condition="$(USE_WHISPER_NOAVX_TESTS) != ''"
+            Project="../../runtimes/Whisper.net.Runtime.Parakeet.NoAvx/Whisper.net.Runtime.Parakeet.NoAvx.targets" />
 
-  <!-- Imported before Whisper.net.Runtime.targets (rather than relying on Whisper.net.Runtime.Parakeet.targets'
-       own default further below) so WhisperNetGgmlRuntimeProvider is set before Whisper.net.Runtime.targets'
-       static ggml Apple/WASM NativeReference conditions are evaluated, mirroring the props-before-targets
-       ordering NuGet guarantees for a real PackageReference consumer. -->
-  <Import Condition="$(USE_WHISPER_MAUI_TESTS) == ''
-      AND $(USE_WHISPER_NOAVX_TESTS) == ''"
-          Project="../../runtimes/Whisper.net.Runtime.Parakeet/Whisper.net.Runtime.Parakeet.props" />
-  <Import Condition="$(USE_WHISPER_MAUI_TESTS) == ''
-      AND $(USE_WHISPER_NOAVX_TESTS) == ''"
-          Project="../../runtimes/Whisper.net.Runtime/Whisper.net.Runtime.targets" />
-  <Import Condition="$(USE_WHISPER_MAUI_TESTS) == ''
-      AND $(USE_WHISPER_NOAVX_TESTS) == ''"
-          Project="../../runtimes/Whisper.net.Runtime.Metal/Whisper.net.Runtime.Metal.targets" />
-  <Import Condition="$(USE_WHISPER_MAUI_TESTS) == ''
-      AND $(USE_WHISPER_NOAVX_TESTS) == ''"
-          Project="../../runtimes/Whisper.net.Runtime.Parakeet/Whisper.net.Runtime.Parakeet.targets" />
-  <Import Condition="$(USE_WHISPER_MAUI_TESTS) == ''
-      AND $(USE_WHISPER_NOAVX_TESTS) == ''"
-          Project="../../runtimes/Whisper.net.Runtime.Parakeet.Metal/Whisper.net.Runtime.Parakeet.Metal.targets" />
+    <!-- Imported before Whisper.net.Runtime.targets (rather than relying on Whisper.net.Runtime.Parakeet.targets'
+         own default further below) so WhisperNetGgmlRuntimeProvider is set before Whisper.net.Runtime.targets'
+         static ggml Apple/WASM NativeReference conditions are evaluated, mirroring the props-before-targets
+         ordering NuGet guarantees for a real PackageReference consumer. -->
+    <Import Condition="$(USE_WHISPER_MAUI_TESTS) == ''
+        AND $(USE_WHISPER_NOAVX_TESTS) == ''"
+            Project="../../runtimes/Whisper.net.Runtime.Parakeet/Whisper.net.Runtime.Parakeet.props" />
+    <Import Condition="$(USE_WHISPER_MAUI_TESTS) == ''
+        AND $(USE_WHISPER_NOAVX_TESTS) == ''"
+            Project="../../runtimes/Whisper.net.Runtime/Whisper.net.Runtime.targets" />
+    <Import Condition="$(USE_WHISPER_MAUI_TESTS) == ''
+        AND $(USE_WHISPER_NOAVX_TESTS) == ''"
+            Project="../../runtimes/Whisper.net.Runtime.Metal/Whisper.net.Runtime.Metal.targets" />
+    <Import Condition="$(USE_WHISPER_MAUI_TESTS) == ''
+        AND $(USE_WHISPER_NOAVX_TESTS) == ''"
+            Project="../../runtimes/Whisper.net.Runtime.Parakeet/Whisper.net.Runtime.Parakeet.targets" />
+    <Import Condition="$(USE_WHISPER_MAUI_TESTS) == ''
+        AND $(USE_WHISPER_NOAVX_TESTS) == ''"
+            Project="../../runtimes/Whisper.net.Runtime.Parakeet.Metal/Whisper.net.Runtime.Parakeet.Metal.targets" />
+  </ImportGroup>
+
+  <!-- Unload tests require a fresh process without legacy libraries or long-lived model fixtures. -->
+  <PropertyGroup Condition="'$(USE_WHISPER_DYNAMIC_TESTS)' != ''">
+    <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
+    <OutputPath>bin/Dynamic/$(Configuration)/</OutputPath>
+  </PropertyGroup>
+  <ItemGroup Condition="'$(USE_WHISPER_DYNAMIC_TESTS)' != ''">
+    <Compile Include="DynamicRuntimeTests.cs;TestDataProvider.cs" />
+    <None Include="../../build/dynamic/stage/core/*" Link="%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+  <ItemGroup Condition="'$(USE_WHISPER_DYNAMIC_TESTS)' == ''">
+    <Compile Remove="DynamicRuntimeTests.cs" />
+  </ItemGroup>
 
 	<PropertyGroup>
 		<ImplicitUsings>enable</ImplicitUsings>
@@ -56,7 +71,7 @@
 	</ItemGroup>
 
 
-  <PropertyGroup Condition="$([MSBuild]::IsOSPlatform('Windows')) AND $(USE_WHISPER_NOAVX_TESTS) == ''">
+  <PropertyGroup Condition="$([MSBuild]::IsOSPlatform('Windows')) AND $(USE_WHISPER_NOAVX_TESTS) == '' AND '$(USE_WHISPER_DYNAMIC_TESTS)' == ''">
     <TargetFrameworks>$(TargetFrameworks);net48</TargetFrameworks>
   </PropertyGroup>
 
@@ -66,7 +81,7 @@
 
   <Target Name="EnsureNativeRuntimesAreAvailable"
           BeforeTargets="PrepareForBuild"
-          Condition="'$(DesignTimeBuild)' != 'true' AND '$(USE_WHISPER_MAUI_TESTS)' == ''">
+          Condition="'$(DesignTimeBuild)' != 'true' AND '$(USE_WHISPER_MAUI_TESTS)' == '' AND '$(USE_WHISPER_DYNAMIC_TESTS)' == ''">
     <ItemGroup Condition="'$(USE_WHISPER_NOAVX_TESTS)' != ''">
       <_WhisperNativeRuntimeFile Include="$(MSBuildThisFileDirectory)..\..\runtimes\Whisper.net.Runtime.NoAvx\**\*"
                                  Exclude="$(MSBuildThisFileDirectory)..\..\runtimes\Whisper.net.Runtime.NoAvx\*.targets" />

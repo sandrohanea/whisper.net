@@ -7,6 +7,7 @@ using Whisper.net.Logger;
 using System.Runtime.InteropServices;
 #endif
 
+#pragma warning disable CS0618 // Preserve the legacy runtime options contract.
 namespace Whisper.net.LibraryLoader;
 
 public static class NativeLibraryLoader
@@ -395,6 +396,18 @@ public static class NativeLibraryLoader
         }
 
         return true;
+    }
+
+    internal static bool HasLegacyRuntime(WhisperModelFamily family)
+    {
+        var platform = RuntimeInformation.IsOSPlatform(OSPlatform.Windows) ? "win"
+            : RuntimeInformation.IsOSPlatform(OSPlatform.OSX) ? "macos" : "linux";
+        var arch = RuntimeInformation.ProcessArchitecture.ToString().ToLowerInvariant();
+        var engine = family == WhisperModelFamily.Whisper ? "whisper" : "parakeet";
+        var order = family == WhisperModelFamily.Whisper
+            ? RuntimeOptions.RuntimeLibraryOrder : RuntimeOptions.ParakeetRuntimeLibraryOrder;
+        return GetRuntimePaths(family, arch, platform, order)
+            .Any(candidate => File.Exists(GetLibraryPath(platform, engine, candidate.RuntimePath)));
     }
 
     private static IEnumerable<(string RuntimePath, RuntimeLibrary RuntimeLibrary)> GetRuntimePaths(

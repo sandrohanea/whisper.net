@@ -14,6 +14,7 @@ public sealed class WhisperVadProcessor : IAsyncDisposable, IDisposable
     private readonly WhisperVadProcessorOptions options;
     private readonly SemaphoreSlim processingSemaphore = new(1);
     private IntPtr contextHandle;
+    internal IDisposable? ModelLease { private get; set; }
     private bool isDisposed;
 
     internal WhisperVadProcessor(WhisperVadProcessorOptions options, INativeWhisper nativeWhisper)
@@ -148,11 +149,9 @@ public sealed class WhisperVadProcessor : IAsyncDisposable, IDisposable
     {
         ThrowIfDisposed();
 
-        return Task.Factory.StartNew(() =>
+        return Internals.RuntimeLifetime.RunWorker(() =>
             DetectSpeechCore(samples.Span, resetState, cancellationToken),
-            cancellationToken,
-            TaskCreationOptions.LongRunning,
-            TaskScheduler.Default);
+            cancellationToken);
     }
 
     /// <inheritdoc />
@@ -163,14 +162,19 @@ public sealed class WhisperVadProcessor : IAsyncDisposable, IDisposable
             return;
         }
 
-        if (processingSemaphore.CurrentCount == 0)
+        if (!processingSemaphore.Wait(0))
         {
             throw new Exception("Cannot dispose while processing, please use DisposeAsync instead.");
         }
 
-        DisposeContext();
-        isDisposed = true;
-        processingSemaphore.Dispose();
+        try
+        {
+            DisposeContext();
+        }
+        finally
+        {
+            processingSemaphore.Release();
+        }
     }
 
     /// <inheritdoc />
@@ -185,11 +189,10 @@ public sealed class WhisperVadProcessor : IAsyncDisposable, IDisposable
         try
         {
             DisposeContext();
-            isDisposed = true;
         }
         finally
         {
-            processingSemaphore.Dispose();
+            processingSemaphore.Release();
         }
     }
 
@@ -209,6 +212,7 @@ public sealed class WhisperVadProcessor : IAsyncDisposable, IDisposable
         try
         {
             ThrowIfDisposed();
+            using var call = Internals.RuntimeLifetime.EnterCall();
 
             fixed (float* pData = samples)
             {
@@ -258,13 +262,17 @@ public sealed class WhisperVadProcessor : IAsyncDisposable, IDisposable
 
     private void DisposeContext()
     {
-        if (contextHandle == IntPtr.Zero)
+        if (!isDisposed)
         {
-            return;
+            isDisposed = true;
+            if (contextHandle != IntPtr.Zero)
+            {
+                nativeWhisper.Whisper_Vad_Free(contextHandle);
+                contextHandle = IntPtr.Zero;
+            }
+            ModelLease?.Dispose();
+            ModelLease = null;
         }
-
-        nativeWhisper.Whisper_Vad_Free(contextHandle);
-        contextHandle = IntPtr.Zero;
     }
 
     private void ThrowIfDisposed()
