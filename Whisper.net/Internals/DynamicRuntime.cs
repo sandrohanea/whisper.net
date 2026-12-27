@@ -220,26 +220,43 @@ internal sealed class DynamicRuntime
         }
     }
 
-    private bool optimizedCpu;
+    private string? cpuModule;
+
+    private void EnsureCpu(bool baseline)
+    {
+        if (cpuModule != null)
+        {
+            if (baseline && cpuModule != "cpu")
+            {
+                throw new InvalidOperationException($"Unload the active {cpuModule} backend before requesting CpuNoAvx.");
+            }
+            return;
+        }
+
+        List<string> failures = [];
+        string[] modules = baseline ? ["cpu"] : CpuFeatures.DynamicCpuModules();
+        foreach (var module in modules)
+        {
+            if (Register(RuntimeLibrary.Cpu, module, out var error) == IntPtr.Zero)
+            {
+                failures.Add(error);
+                continue;
+            }
+            if (HasCpu())
+            {
+                cpuModule = module;
+                return;
+            }
+            UnregisterOne(RuntimeLibrary.Cpu);
+            failures.Add($"{module} did not register a CPU device.");
+        }
+        throw new DllNotFoundException($"The mandatory CPU backend is unavailable. {string.Join(" ", failures)}");
+    }
 
     private RuntimeLibrary Resolve(IReadOnlyList<RuntimeLibrary> order, ref WhisperFactoryOptions options)
     {
-        var baseline = order.FirstOrDefault(r => r is RuntimeLibrary.Cpu or RuntimeLibrary.CpuNoAvx)
-            == RuntimeLibrary.CpuNoAvx;
-        if (!registered.ContainsKey(RuntimeLibrary.Cpu))
-        {
-            optimizedCpu = !baseline && RuntimeInformation.ProcessArchitecture == Architecture.X64
-                && CpuFeatures.SupportsAvxRuntime()
-                && Register(RuntimeLibrary.Cpu, "avx2", out _) != IntPtr.Zero;
-        }
-        if (baseline && optimizedCpu)
-        {
-            throw new InvalidOperationException("Unload the active AVX2 backend before requesting CpuNoAvx.");
-        }
-        if (Register(RuntimeLibrary.Cpu, "cpu", out var error) == IntPtr.Zero || !HasCpu())
-        {
-            throw new DllNotFoundException($"The mandatory CPU backend is unavailable. {error}");
-        }
+        EnsureCpu(order.FirstOrDefault(r => r is RuntimeLibrary.Cpu or RuntimeLibrary.CpuNoAvx)
+            == RuntimeLibrary.CpuNoAvx);
 
         List<string> failures = [];
         foreach (var candidate in order)
@@ -270,7 +287,7 @@ internal sealed class DynamicRuntime
                 continue;
             }
 
-            var backend = Register(candidate, component, out error);
+            var backend = Register(candidate, component, out var error);
             if (backend == IntPtr.Zero)
             {
                 failures.Add(error);
@@ -371,6 +388,10 @@ internal sealed class DynamicRuntime
         {
             unload(backend);
             registered.Remove(key);
+            if (key == RuntimeLibrary.Cpu)
+            {
+                cpuModule = null;
+            }
         }
     }
 #endif

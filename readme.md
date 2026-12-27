@@ -251,6 +251,7 @@ static async Task TranscribeAsync(WhisperFactory factory, float[] samples)
 ```
 
 - **Migrating macOS apps** — The original Apple runtime uses `RuntimeLibrary.Cpu` with `UseGpu = true` for Metal. This stays unchanged for legacy packages. With the dynamic runtime, `Cpu` forces CPU execution, even when `UseGpu` is enabled. Use `WhisperFactory.WithRuntime(RuntimeLibrary.Metal, RuntimeLibrary.Cpu)` to prefer Metal with CPU fallback on Apple silicon.
+- On x64, both engines share the highest compatible [CPU module](docs/dynamic-backends.md#cpu-selection) available, even when using a GPU. The loader tries AVX-512, AVX2, AVX and then portable CPU. Request `RuntimeLibrary.CpuNoAvx` before the first dynamic call to force the portable module.
 - Load the required backends before starting concurrent work. Use separate factories for simultaneous CPU and GPU jobs. Each context needs memory for its own weights.
 - Append `RuntimeLibrary.Cpu` to allow CPU fallback during device selection. `GpuDevice` indexes GPUs within each candidate backend. `SelectedRuntime` reports selection. Driver failure, lack of memory and native CPU fallback can still affect execution.
 - A C# diagnostic (`WN1001`) checks directly named backend constants against package references at build time. Device availability and preferences supplied through variables are resolved at runtime. Use `WithCustomRuntime(absoluteDirectory, RuntimeLibrary.Cpu)` for a trusted [custom dynamic build](docs/dynamic-backends.md).
