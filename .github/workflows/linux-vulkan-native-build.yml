@@ -65,7 +65,7 @@ jobs:
           make linux_vulkan BUILD_TYPE="$BUILD_CONFIG"
           make linux_vulkan ENGINE=parakeet BUILD_TYPE="$BUILD_CONFIG"
 
-      - name: Check that both Vulkan runtimes load
+      - name: Check Vulkan runtime loading and x64 CPU requirements
         shell: python
         run: |
           from ctypes import CDLL
@@ -74,7 +74,11 @@ jobs:
           for engine, suffix in (("whisper", ""), ("parakeet", ".Parakeet")):
               directory = Path(f"runtimes/Whisper.net.Runtime{suffix}.Vulkan/linux-${{ matrix.arch }}")
               for prefix in ("ggml-base-", "ggml-cpu-", "ggml-vulkan-", "ggml-", ""):
-                  CDLL(str(directory / f"lib{prefix}{engine}.so"))
+                  library = CDLL(str(directory / f"lib{prefix}{engine}.so"))
+                  if prefix == "ggml-cpu-" and "${{ matrix.arch }}" == "x64":
+                      # These report compiled features even on runners with AVX-512.
+                      if not library.ggml_cpu_has_avx2() or library.ggml_cpu_has_avx512() or library.ggml_cpu_has_bmi2():
+                          raise RuntimeError(f"{engine} Vulkan CPU backend must target AVX2 without AVX-512 or BMI2")
 
       - uses: ./.github/actions/dynamic-plugin
         with:

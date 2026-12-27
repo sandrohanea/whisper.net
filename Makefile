@@ -181,12 +181,13 @@ linux_x64_openvino:
 	cp build/linux-x64-openvino/bin/libggml-base-$(ENGINE).so ./runtimes/$(RUNTIME_PACKAGE).OpenVino/linux-x64/libggml-base-$(ENGINE).so
 	cp build/linux-x64-openvino/bin/libggml-cpu-$(ENGINE).so ./runtimes/$(RUNTIME_PACKAGE).OpenVino/linux-x64/libggml-cpu-$(ENGINE).so
 
-linux_x64_vulkan: VULKAN_FLAGS = $(AVX_SUPPORT)
-linux_arm64_vulkan: VULKAN_FLAGS = -DGGML_NATIVE=OFF
+# Both engines query the CPU backend during Vulkan initialization. Keep it
+# independent of the build host and disable GGML's default BMI2 on x64.
+linux_x64_vulkan: VULKAN_FLAGS = $(AVX_SUPPORT) -DGGML_BMI2=OFF
 linux_x64_vulkan linux_arm64_vulkan: linux_%_vulkan:
 	@test "$(VULKAN_HOST_ARCH)" = "$*" || { echo "Linux Vulkan builds require a native $* host"; exit 1; }
 	rm -rf build/linux-$*-vulkan
-	cmake $(ENGINE_PARAMETERS) $(CMAKE_PARAMETERS) -S . -B build/linux-$*-vulkan -DGGML_VULKAN=ON $(VULKAN_FLAGS)
+	cmake $(ENGINE_PARAMETERS) $(CMAKE_PARAMETERS) -S . -B build/linux-$*-vulkan -DGGML_VULKAN=ON -DGGML_NATIVE=OFF $(VULKAN_FLAGS)
 	cmake --build build/linux-$*-vulkan --config $(BUILD_TYPE) --target $(ENGINE)
 	mkdir -p runtimes/$(RUNTIME_PACKAGE).Vulkan/linux-$*
 	cp build/linux-$*-vulkan/bin/lib$(ENGINE).so \
