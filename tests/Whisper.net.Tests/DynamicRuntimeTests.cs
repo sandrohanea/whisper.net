@@ -68,13 +68,17 @@ public class DynamicRuntimeTests
         await WhisperFactory.UnloadRuntimeAsync().WaitAsync(TimeSpan.FromSeconds(10));
         var samples = await Audio();
         using var factory = Cpu.FromPath(Tiny);
-        var builder = factory.CreateBuilder();
+        var builder = factory.CreateBuilder().WithLanguage("en");
         var entered = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
         using var resume = new ManualResetEventSlim();
+        var resumed = false;
         await using var processor = builder.WithEncoderBeginHandler(_ =>
         {
             entered.TrySetResult(true);
-            return resume.Wait(TimeSpan.FromSeconds(30));
+            resumed = resume.Wait(TimeSpan.FromSeconds(30));
+            // End the native call here so the unload deadline measures cleanup.
+            // The reloaded factory below still runs a full transcription.
+            return false;
         }).Build();
         var work = processor.ProcessWithUtf8HandlerAsync(samples, _ => { });
         try
@@ -84,12 +88,15 @@ public class DynamicRuntimeTests
             Assert.Throws<ObjectDisposedException>(() => builder.Build());
             var dispose = processor.DisposeAsync().AsTask();
             var drain = Unload(selective);
+            Assert.False(work.IsCompleted);
+            Assert.False(dispose.IsCompleted);
             Assert.False(drain.IsCompleted);
             Assert.Throws<InvalidOperationException>(() => Cpu.FromPath(Tiny));
             await Assert.ThrowsAsync<InvalidOperationException>(() => WhisperFactory.UnloadRuntimeAsync());
             await Assert.ThrowsAsync<InvalidOperationException>(() => WhisperFactory.UnloadBackendAsync(RuntimeLibrary.Cpu));
             resume.Set();
             await Task.WhenAll(work, dispose, drain).WaitAsync(TimeSpan.FromSeconds(30));
+            Assert.True(resumed, "The encoder callback timed out before the test released it.");
         }
         finally
         {
