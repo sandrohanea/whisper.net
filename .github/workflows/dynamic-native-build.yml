@@ -32,15 +32,18 @@ jobs:
           cmake -S cmake/dynamic -B build/dynamic -DCMAKE_BUILD_TYPE=Release
           cmake --build build/dynamic --config Release --target stage-runtime --parallel 3
 
-      - name: Add an optimized CPU module alongside the portable baseline
+      - name: Build x64 CPU modules alongside the portable baseline
         if: ${{ endsWith(matrix.rid, '-x64') }}
         shell: pwsh
         run: |
-          cmake -S cmake/dynamic -B build/avx2 -DCMAKE_BUILD_TYPE=Release -DWHISPER_PLUGIN=avx2
-          if ($LASTEXITCODE) { throw 'AVX2 configuration failed' }
-          cmake --build build/avx2 --config Release --target stage-runtime --parallel 3
-          if ($LASTEXITCODE) { throw 'AVX2 build failed' }
-          Copy-Item build/avx2/stage/avx2/* build/dynamic/stage/core
+          . ./runtimes/dynamic/Assets.ps1
+          foreach ($variant in $dynamicCpuVariants) {
+            cmake -S cmake/dynamic -B "build/$variant" -DCMAKE_BUILD_TYPE=Release "-DWHISPER_PLUGIN=$variant"
+            if ($LASTEXITCODE) { throw "$variant configuration failed" }
+            cmake --build "build/$variant" --config Release --target stage-runtime --parallel 3
+            if ($LASTEXITCODE) { throw "$variant build failed" }
+            Copy-Item "build/$variant/stage/$variant/*" build/dynamic/stage/core
+          }
 
       - name: Stage native assets
         shell: pwsh

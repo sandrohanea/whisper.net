@@ -216,6 +216,34 @@ public class DynamicRuntimeTests
     }
 
     [Fact]
+    public async Task BothEnginesUseTheBestCpuModuleAndCanReturnToPortableAfterUnload()
+    {
+        await WhisperFactory.UnloadRuntimeAsync();
+        var expected = CpuFeatures.DynamicCpuModules()[0];
+        using (var factory = Cpu.FromPath(Tiny))
+        {
+            foreach (var family in new[] { WhisperModelFamily.Whisper, WhisperModelFamily.Parakeet })
+            {
+                var info = WhisperFactory.GetRuntimeInfo(family)!;
+                Assert.Equal(expected != "cpu", info.Contains("AVX = 1"));
+                Assert.Equal(expected is "avx2" or "avx512", info.Contains("AVX2 = 1"));
+                Assert.Equal(expected == "avx512", info.Contains("AVX512 = 1"));
+            }
+            if (expected != "cpu")
+            {
+                Assert.Throws<InvalidOperationException>(() => WhisperFactory.WithRuntime(RuntimeLibrary.CpuNoAvx).FromPath(Tiny));
+            }
+        }
+
+        await WhisperFactory.UnloadBackendAsync(RuntimeLibrary.Cpu);
+        using (var portable = WhisperFactory.WithRuntime(RuntimeLibrary.CpuNoAvx).FromPath(Tiny))
+        {
+            Assert.DoesNotContain("AVX = 1", WhisperFactory.GetRuntimeInfo());
+        }
+        await WhisperFactory.UnloadRuntimeAsync();
+    }
+
+    [Fact]
     public async Task BaselineCpuCanBeSelectedAfterUnload()
     {
         await WhisperFactory.UnloadRuntimeAsync().WaitAsync(TimeSpan.FromSeconds(10));

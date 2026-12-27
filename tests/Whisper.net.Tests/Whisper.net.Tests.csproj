@@ -35,7 +35,7 @@
     <OutputPath>bin/Dynamic/$(Configuration)/</OutputPath>
   </PropertyGroup>
   <ItemGroup Condition="'$(USE_WHISPER_DYNAMIC_TESTS)' != ''">
-    <Compile Include="DynamicRuntimeTests.cs;TestDataProvider.cs" />
+    <Compile Include="DynamicRuntimeTests.cs;CpuFeaturesTests.cs;TestDataProvider.cs" />
     <None Include="../../build/dynamic/stage/core/*" Link="%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
   <ItemGroup Condition="'$(USE_WHISPER_DYNAMIC_TESTS)' == ''">

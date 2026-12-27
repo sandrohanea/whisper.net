@@ -47,9 +47,18 @@ if ($LASTEXITCODE) { throw 'Published consumer failed.' }
 $custom = (Resolve-Path "$PSScriptRoot/../../build/dynamic/stage/core").Path
 $managed = New-Item -ItemType Directory -Path "$run/managed"
 Get-ChildItem $output -File | Copy-Item -Destination $managed.FullName
-foreach ($app in $output, $managed.FullName) {
-    dotnet "$app/DynamicPackageConsumer.dll" $model $custom "$env:WHISPER_TEST_MODEL_PATH/ggml-silero-v6.2.0.bin" "$PSScriptRoot/../TestData/kennedy.wav"
-    if ($LASTEXITCODE) { throw "Custom runtime consumer failed in $app." }
+function Test-CustomRuntime([string]$App, [string]$RuntimePath) {
+    dotnet "$App/DynamicPackageConsumer.dll" $model $RuntimePath "$env:WHISPER_TEST_MODEL_PATH/ggml-silero-v6.2.0.bin" "$PSScriptRoot/../TestData/kennedy.wav"
+    if ($LASTEXITCODE) { throw "Custom runtime consumer failed in $App with $RuntimePath." }
+}
+Test-CustomRuntime $output $custom
+Test-CustomRuntime $managed.FullName $custom
+
+# A custom core may omit every optimized module, even on an AVX-capable host.
+if (Get-ChildItem $custom -File -Filter '*-avx*') {
+    $portable = New-Item -ItemType Directory -Path "$run/portable"
+    Get-ChildItem $custom -File | Where-Object Name -NotLike '*-avx*' | Copy-Item -Destination $portable.FullName
+    Test-CustomRuntime $managed.FullName $portable.FullName
 }
 
 $log = dotnet build $project @properties --no-restore -p:MissingBackend=true -c Release 2>&1
