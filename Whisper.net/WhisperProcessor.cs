@@ -203,7 +203,7 @@ public sealed class WhisperProcessor : IAsyncDisposable, IDisposable
                 }
 
                 var langId = nativeWhisper.Whisper_Lang_Auto_Detect_With_State(currentWhisperContext, state, 0, whisperParams.Threads, (IntPtr)pData);
-                if (langId == -1)
+                if (langId < 0)
                 {
                     return (null, 0f);
                 }

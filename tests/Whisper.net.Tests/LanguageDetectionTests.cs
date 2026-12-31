@@ -164,6 +164,20 @@ public class LanguageDetectionTests
         Assert.Equal(0.6f, probability);
     }
 
+    [Theory]
+    [InlineData(-1)]
+    [InlineData(-2)]
+    [InlineData(-6)]
+    [InlineData(-7)]
+    public void DetectLanguageWithProbability_WhenNativeDetectionFails_ReturnsNoLanguage(int errorCode)
+    {
+        using var native = CreateNative(votedLanguageId: errorCode, probabilities: [0f, 0f], languages: ["en", "fr"]);
+        using var processor = CreateProcessor(native);
+
+        Assert.Equal((null, 0f), processor.DetectLanguageWithProbability([]));
+        Assert.Equal((null, 0f), processor.DetectLanguageWithProbability([], "fr"));
+    }
+
     private static WhisperProcessor CreateProcessor(INativeWhisper nativeWhisper)
     {
         var options = new WhisperProcessorOptions { ContextHandle = IntPtr.Zero };
