@@ -9,7 +9,7 @@ public class TinyModelFixture() : ModelFixture(GgmlType.Tiny, QuantizationType.N
 
 public class TinyQuantizedModelFixture() : ModelFixture(GgmlType.Tiny, QuantizationType.Q5_0);
 
-public class SileroVadModelFixture() : VadModelFixture(SileroVadType.V6_2_0);
+public class SileroVadModelFixture() : VadModelFixture(SileroVadType.V6_3_0);
 
 public abstract class ModelFixture(GgmlType type, QuantizationType quantizationType) : IAsyncLifetime
 {
@@ -143,6 +143,7 @@ public abstract class VadModelFixture(SileroVadType type) : IAsyncLifetime
         {
             SileroVadType.V5_1_2 => "ggml-silero-v5.1.2.bin",
             SileroVadType.V6_2_0 => "ggml-silero-v6.2.0.bin",
+            SileroVadType.V6_3_0 => "ggml-silero-v6.3.0.bin",
             _ => throw new ArgumentOutOfRangeException(nameof(type), type, "Unknown Silero VAD model type.")
         };
     }

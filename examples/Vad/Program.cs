@@ -10,7 +10,7 @@ public class Program
 {
     public static async Task Main()
     {
-        var modelFileName = Path.Combine(AppContext.BaseDirectory, "ggml-silero-v6.2.0.bin");
+        var modelFileName = Path.Combine(AppContext.BaseDirectory, "ggml-silero-v6.3.0.bin");
         var wavFileName = Path.Combine(AppContext.BaseDirectory, "kennedy.wav");
 
         if (!File.Exists(modelFileName))

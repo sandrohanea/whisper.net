@@ -5,7 +5,7 @@ namespace Whisper.net.Ggml;
 public class WhisperGgmlDownloader(HttpClient httpClient)
 {
     private const string HuggingFaceRepository = "https://huggingface.co/sandrohanea/whisper.net/resolve";
-    private const string ModelVersion = "v5";
+    private const string ModelVersion = "v6";
 
     private static readonly Lazy<WhisperGgmlDownloader> defaultInstance = new
         (
@@ -98,7 +98,7 @@ public class WhisperGgmlDownloader(HttpClient httpClient)
     /// <param name="type">The type of the Silero VAD model which needs to be downloaded.</param>
     /// <param name="cancellationToken">A cancellation token used to stop the request to huggingface.</param>
     /// <exception cref="ArgumentOutOfRangeException"></exception>
-    public async Task<Stream> GetGgmlSileroVadModelAsync(SileroVadType type = SileroVadType.V6_2_0, CancellationToken cancellationToken = default)
+    public async Task<Stream> GetGgmlSileroVadModelAsync(SileroVadType type = SileroVadType.V6_3_0, CancellationToken cancellationToken = default)
     {
         var modelName = GetSileroVadModelName(type);
         var url = $"{HuggingFaceRepository}/{ModelVersion}/vad/{modelName}.bin";
@@ -176,6 +176,7 @@ public class WhisperGgmlDownloader(HttpClient httpClient)
         {
             SileroVadType.V5_1_2 => "ggml-silero-v5.1.2",
             SileroVadType.V6_2_0 => "ggml-silero-v6.2.0",
+            SileroVadType.V6_3_0 => "ggml-silero-v6.3.0",
             _ => throw new ArgumentOutOfRangeException(nameof(type), type, null)
         };
     }
