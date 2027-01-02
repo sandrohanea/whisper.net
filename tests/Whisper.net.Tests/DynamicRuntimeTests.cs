@@ -210,7 +210,7 @@ public class DynamicRuntimeTests
     public async Task VadProcessorRetainsRuntime(bool selective)
     {
         await WhisperFactory.UnloadRuntimeAsync().WaitAsync(TimeSpan.FromSeconds(10));
-        using var factory = WhisperVadFactory.FromPath(Model("ggml-silero-v6.2.0.bin"));
+        using var factory = WhisperVadFactory.FromPath(Model("ggml-silero-v6.3.0.bin"));
         var builder = factory.CreateBuilder();
         using var processor = builder.Build();
         factory.Dispose();

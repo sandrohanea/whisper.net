@@ -76,8 +76,8 @@ public class VadFunctionalTests(SileroVadModelFixture model) : IAssemblyFixture<
     {
         Assert.Equal(7, segments.Count);
 
-        Assert.InRange(segments[0].Start, TimeSpan.FromMilliseconds(200), TimeSpan.FromMilliseconds(300));
-        Assert.InRange(segments[0].End, TimeSpan.FromMilliseconds(2700), TimeSpan.FromMilliseconds(2800));
+        Assert.InRange(segments[0].Start, TimeSpan.FromMilliseconds(150), TimeSpan.FromMilliseconds(250));
+        Assert.InRange(segments[0].End, TimeSpan.FromMilliseconds(2480), TimeSpan.FromMilliseconds(2580));
 
         Assert.InRange(segments[6].Start, TimeSpan.FromMilliseconds(17500), TimeSpan.FromMilliseconds(17600));
         Assert.InRange(segments[6].End, TimeSpan.FromMilliseconds(20900), TimeSpan.FromMilliseconds(21100));

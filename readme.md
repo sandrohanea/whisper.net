@@ -346,10 +346,10 @@ if (!File.Exists(modelName))
 }
 ```
 
-The same downloader can fetch the ggml Silero VAD model used by `WhisperVadFactory`:
+`GetGgmlSileroVadModelAsync()` downloads [Silero VAD v6.3](https://github.com/snakers4/silero-vad/releases/tag/v6.3) by default. To use an older model, pass `SileroVadType.V6_2_0` or `SileroVadType.V5_1_2` and use the matching filename.
 
 ```csharp
-var vadModelName = "ggml-silero-v6.2.0.bin";
+var vadModelName = "ggml-silero-v6.3.0.bin";
 if (!File.Exists(vadModelName))
 {
     using var modelStream = await WhisperGgmlDownloader.Default.GetGgmlSileroVadModelAsync();
@@ -360,9 +360,9 @@ if (!File.Exists(vadModelName))
 using var vadFactory = WhisperVadFactory.FromPath(vadModelName);
 ```
 
-Parakeet TDT 0.6B v3 models are mirrored in [`sandrohanea/whisper.net` at `v5`](https://huggingface.co/sandrohanea/whisper.net/tree/v5/parakeet) in F32, F16, Q8_0, Q4_0, and Q4_K variants. All Whisper, Parakeet, encoder, and VAD downloads use this shared fixed version rather than an upstream `main` branch. Existing Whisper, encoder, and VAD model bytes are unchanged from `v4`, which remains available for older Whisper.net releases.
+Parakeet TDT 0.6B v3 models are mirrored in [`sandrohanea/whisper.net` at `v6`](https://huggingface.co/sandrohanea/whisper.net/tree/v6/parakeet) in F32, F16, Q8_0, Q4_0, and Q4_K variants. Whisper, Parakeet, encoder, and VAD downloads all use the same fixed Hugging Face tag.
 
-The mirrors preserve the converted files from [`ggml-org/parakeet-GGUF` at `35156454d1a39de06863303dd209fd2bed6ee079`](https://huggingface.co/ggml-org/parakeet-GGUF/tree/35156454d1a39de06863303dd209fd2bed6ee079). NVIDIA's original [Parakeet TDT 0.6B v3 weights](https://huggingface.co/nvidia/parakeet-tdt-0.6b-v3) are licensed under [CC-BY-4.0](https://creativecommons.org/licenses/by/4.0/); the conversion repository declares MIT, which does not replace the original weights' attribution obligations. The mirror's [provenance and checksum manifest](https://huggingface.co/sandrohanea/whisper.net/blob/v5/parakeet/README.md) records both sources. For example, the Q4_0 model is approximately 356 MB:
+The mirrors preserve the converted files from [`ggml-org/parakeet-GGUF` at `35156454d1a39de06863303dd209fd2bed6ee079`](https://huggingface.co/ggml-org/parakeet-GGUF/tree/35156454d1a39de06863303dd209fd2bed6ee079). NVIDIA's original [Parakeet TDT 0.6B v3 weights](https://huggingface.co/nvidia/parakeet-tdt-0.6b-v3) are licensed under [CC-BY-4.0](https://creativecommons.org/licenses/by/4.0/); the conversion repository declares MIT, which does not replace the original weights' attribution obligations. The mirror's [provenance and checksum manifest](https://huggingface.co/sandrohanea/whisper.net/blob/v6/parakeet/README.md) records both sources. For example, the Q4_0 model is approximately 356 MB:
 
 ```csharp
 using var modelStream = await WhisperGgmlDownloader.Default.GetGgmlParakeetModelAsync(
@@ -382,16 +382,17 @@ using var vadModelStream = await GetVadModelStreamAsync();
 using var vadFactory = WhisperVadFactory.FromStream(vadModelStream);
 ```
 
-The Silero VAD model can also be built from the `whisper.cpp` submodule:
+To rebuild the 16 kHz Silero VAD model, run these commands from the repository root with the `whisper.cpp` submodule initialized. The Python package reports version `6.3`, so the command adds the zero patch number required by the GGML converter.
 
-```console
+```powershell
 python -m venv venv
 .\venv\Scripts\Activate.ps1
-pip install silero-vad
-python .\whisper.cpp\models\convert-silero-vad-to-ggml.py --output .\whisper.cpp\models\silero.bin
+python -m pip install silero-vad==6.3 numpy
+python -c "import runpy, silero_vad; silero_vad.__version__ += '.0'; runpy.run_path('whisper.cpp/models/convert-silero-vad-to-ggml.py', run_name='__main__')" --output silero.bin
+Rename-Item silero-v6.3.0-ggml.bin ggml-silero-v6.3.0.bin
 ```
 
-The conversion script names the output with the Silero package version, for example `silero-v6.2.0-ggml.bin`. The current `v5` snapshot includes this model as `vad/ggml-silero-v6.2.0.bin`. Future model updates require a new Hugging Face version tag and an update to the downloader's shared model version; do not move existing tags.
+The downloader expects `vad/ggml-silero-v6.3.0.bin` under the `v6` tag. For future updates, keep the existing models, add the new file, create a new Hugging Face tag, and update the downloader's shared model version. Leave existing tags in place.
 
 ### Environment variables for model downloads
 

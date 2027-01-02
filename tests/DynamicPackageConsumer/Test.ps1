@@ -48,7 +48,7 @@ $custom = (Resolve-Path "$PSScriptRoot/../../build/dynamic/stage/core").Path
 $managed = New-Item -ItemType Directory -Path "$run/managed"
 Get-ChildItem $output -File | Copy-Item -Destination $managed.FullName
 function Test-CustomRuntime([string]$App, [string]$RuntimePath) {
-    dotnet "$App/DynamicPackageConsumer.dll" $model $RuntimePath "$env:WHISPER_TEST_MODEL_PATH/ggml-silero-v6.2.0.bin" "$PSScriptRoot/../TestData/kennedy.wav"
+    dotnet "$App/DynamicPackageConsumer.dll" $model $RuntimePath "$env:WHISPER_TEST_MODEL_PATH/ggml-silero-v6.3.0.bin" "$PSScriptRoot/../TestData/kennedy.wav"
     if ($LASTEXITCODE) { throw "Custom runtime consumer failed in $App with $RuntimePath." }
 }
 Test-CustomRuntime $output $custom

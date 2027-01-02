@@ -30,7 +30,7 @@ foreach (var type in types)
     }
 }
 
-IEnumerable<SileroVadType> vadTypes = [SileroVadType.V5_1_2, SileroVadType.V6_2_0];
+IEnumerable<SileroVadType> vadTypes = [SileroVadType.V5_1_2, SileroVadType.V6_2_0, SileroVadType.V6_3_0];
 foreach (var vadType in vadTypes)
 {
     await using var model = await WhisperGgmlDownloader.Default.GetGgmlSileroVadModelAsync(vadType);
@@ -59,6 +59,7 @@ static string GetSileroVadFileName(SileroVadType type)
     {
         SileroVadType.V5_1_2 => "ggml-silero-v5.1.2.bin",
         SileroVadType.V6_2_0 => "ggml-silero-v6.2.0.bin",
+        SileroVadType.V6_3_0 => "ggml-silero-v6.3.0.bin",
         _ => throw new ArgumentOutOfRangeException(nameof(type), type, "Unknown Silero VAD model type.")
     };
 }

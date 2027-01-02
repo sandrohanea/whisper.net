@@ -18,7 +18,7 @@ public class GgmlDownloaderTests
 
         using var _ = await downloader.GetGgmlModelAsync(GgmlType.Base);
 
-        Assert.Equal(new Uri("https://huggingface.co/sandrohanea/whisper.net/resolve/v5/classic/ggml-base.bin"), handler.RequestUri);
+        Assert.Equal(new Uri("https://huggingface.co/sandrohanea/whisper.net/resolve/v6/classic/ggml-base.bin"), handler.RequestUri);
     }
 
     [Fact]
@@ -30,7 +30,7 @@ public class GgmlDownloaderTests
 
         using var _ = await downloader.GetEncoderOpenVinoModelAsync(GgmlType.Base);
 
-        Assert.Equal(new Uri("https://huggingface.co/sandrohanea/whisper.net/resolve/v5/openvino/ggml-base-encoder.zip"), handler.RequestUri);
+        Assert.Equal(new Uri("https://huggingface.co/sandrohanea/whisper.net/resolve/v6/openvino/ggml-base-encoder.zip"), handler.RequestUri);
     }
 
     [Fact]
@@ -42,7 +42,7 @@ public class GgmlDownloaderTests
 
         using var _ = await downloader.GetEncoderCoreMLModelAsync(GgmlType.Base);
 
-        Assert.Equal(new Uri("https://huggingface.co/sandrohanea/whisper.net/resolve/v5/coreml/ggml-base-encoder.zip"), handler.RequestUri);
+        Assert.Equal(new Uri("https://huggingface.co/sandrohanea/whisper.net/resolve/v6/coreml/ggml-base-encoder.zip"), handler.RequestUri);
     }
 
     [Fact]
@@ -54,19 +54,22 @@ public class GgmlDownloaderTests
 
         using var _ = await downloader.GetGgmlSileroVadModelAsync();
 
-        Assert.Equal(new Uri("https://huggingface.co/sandrohanea/whisper.net/resolve/v5/vad/ggml-silero-v6.2.0.bin"), handler.RequestUri);
+        Assert.Equal(new Uri("https://huggingface.co/sandrohanea/whisper.net/resolve/v6/vad/ggml-silero-v6.3.0.bin"), handler.RequestUri);
     }
 
-    [Fact]
-    public async Task GetGgmlSileroVadModelAsync_ShouldDownloadRequestedSileroVadModel()
+    [Theory]
+    [InlineData(SileroVadType.V5_1_2, "5.1.2")]
+    [InlineData(SileroVadType.V6_2_0, "6.2.0")]
+    [InlineData(SileroVadType.V6_3_0, "6.3.0")]
+    public async Task GetGgmlSileroVadModelAsync_ShouldDownloadRequestedSileroVadModel(SileroVadType type, string version)
     {
         using var handler = new CapturingHandler();
         using var httpClient = new HttpClient(handler);
         var downloader = new WhisperGgmlDownloader(httpClient);
 
-        using var _ = await downloader.GetGgmlSileroVadModelAsync(SileroVadType.V5_1_2);
+        using var _ = await downloader.GetGgmlSileroVadModelAsync(type);
 
-        Assert.Equal(new Uri("https://huggingface.co/sandrohanea/whisper.net/resolve/v5/vad/ggml-silero-v5.1.2.bin"), handler.RequestUri);
+        Assert.Equal(new Uri($"https://huggingface.co/sandrohanea/whisper.net/resolve/v6/vad/ggml-silero-v{version}.bin"), handler.RequestUri);
     }
 
     [Fact]
@@ -97,7 +100,7 @@ public class GgmlDownloaderTests
         using var _ = await downloader.GetGgmlParakeetModelAsync(ParakeetModelType.Tdt0_6B_V3, quantization);
 
         Assert.Equal(
-            new Uri($"https://huggingface.co/sandrohanea/whisper.net/resolve/v5/parakeet/ggml-parakeet-tdt-0.6b-v3-{fileSuffix}.bin"),
+            new Uri($"https://huggingface.co/sandrohanea/whisper.net/resolve/v6/parakeet/ggml-parakeet-tdt-0.6b-v3-{fileSuffix}.bin"),
             handler.RequestUri);
     }
 
